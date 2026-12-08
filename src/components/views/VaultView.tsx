@@ -5,19 +5,24 @@ import {
   HardDriveDownload,
   ListPlus,
   Music,
+  Play,
   Search,
+  ShieldCheck,
+  Shuffle,
   Trash2,
   UploadCloud,
 } from 'lucide-react';
 import { formatBytes } from '../../db/storageQuota';
 import { useImportStore } from '../../stores/useImportStore';
 import { useLibraryStore } from '../../stores/useLibraryStore';
+import { usePlayerStore } from '../../stores/usePlayerStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import type { Track } from '../../types/music';
 import { LOSSLESS_FORMATS } from '../../utils/fileHash';
+import { SonicArtwork } from '../common/SonicArtwork';
+import { MobileHeader } from '../layout/MobileHeader';
 import { MetadataEditorModal } from '../library/MetadataEditorModal';
 import { VirtualizedTrackTable } from '../library/VirtualizedTrackTable';
-import { MobileHeader } from '../layout/MobileHeader';
 
 type VaultFilter = 'all' | 'local' | 'downloaded' | 'lossless';
 type VaultSort = 'recent' | 'title' | 'artist' | 'plays';
@@ -35,7 +40,11 @@ export const VaultView: React.FC = () => {
   const deleteTrack = useLibraryStore((s) => s.deleteTrack);
   const createPlaylist = useLibraryStore((s) => s.createPlaylist);
   const addTrackToPlaylist = useLibraryStore((s) => s.addTrackToPlaylist);
+
+  const setQueueAndSelect = usePlayerStore((s) => s.setQueueAndSelect);
+  const toggleShuffle = usePlayerStore((s) => s.toggleShuffle);
   const quota = useSettingsStore((s) => s.quota);
+  const enablePersistentStorage = useSettingsStore((s) => s.enablePersistentStorage);
 
   const [filter, setFilter] = useState<VaultFilter>('all');
   const [sortBy, setSortBy] = useState<VaultSort>('recent');
@@ -43,12 +52,23 @@ export const VaultView: React.FC = () => {
   const [selectMode, setSelectMode] = useState(false);
   const [editingTrack, setEditingTrack] = useState<Track | null>(null);
 
-  const offlineTracks = useMemo(() => {
-    const all = trackOrder
-      .map((id) => tracksById[id])
-      .filter((t): t is Track => Boolean(t) && t.isOfflineReady);
+  const allOfflineTracks = useMemo(
+    () =>
+      trackOrder
+        .map((id) => tracksById[id])
+        .filter((t): t is Track => Boolean(t) && t.isOfflineReady),
+    [trackOrder, tracksById]
+  );
 
-    const filtered = all.filter((t) => {
+  const losslessCount = useMemo(
+    () =>
+      allOfflineTracks.filter((t) => LOSSLESS_FORMATS.has((t.fileFormat || '').toUpperCase()))
+        .length,
+    [allOfflineTracks]
+  );
+
+  const offlineTracks = useMemo(() => {
+    const filtered = allOfflineTracks.filter((t) => {
       if (filter === 'local' && t.sourceType !== 'local') return false;
       if (filter === 'downloaded' && t.sourceType === 'local') return false;
       if (filter === 'lossless' && !LOSSLESS_FORMATS.has((t.fileFormat || '').toUpperCase())) {
@@ -71,7 +91,7 @@ export const VaultView: React.FC = () => {
       if (sortBy === 'plays') return b.playCount - a.playCount;
       return b.dateAdded - a.dateAdded;
     });
-  }, [trackOrder, tracksById, filter, sortBy, search]);
+  }, [allOfflineTracks, filter, sortBy, search]);
 
   const customPlaylists = playlists.filter((p) => !p.isSmart);
 
@@ -86,7 +106,11 @@ export const VaultView: React.FC = () => {
   const handleBulkAddToPlaylist = async (playlistId: string) => {
     if (!playlistId) return;
     if (playlistId === '__new__') {
-      await createPlaylist(`Vault Mix (${selectedTrackIds.length})`, 'Created from Offline Vault', [...selectedTrackIds]);
+      await createPlaylist(
+        `Vault Mix (${selectedTrackIds.length})`,
+        'Created from Offline Vault',
+        [...selectedTrackIds]
+      );
     } else {
       for (const id of selectedTrackIds) {
         await addTrackToPlaylist(playlistId, id);
@@ -96,216 +120,282 @@ export const VaultView: React.FC = () => {
     setSelectMode(false);
   };
 
+  const handlePlayVault = () => {
+    if (offlineTracks.length === 0) return;
+    setQueueAndSelect(
+      offlineTracks.map((t) => t.id),
+      offlineTracks[0].id
+    );
+  };
+
   return (
-    <div className="space-y-4 sm:space-y-5">
-      <MobileHeader title="Offline Vault" />
+    <div className="-m-4 sm:-m-6">
+      {/* Spotify-Style Emerald Vault Hero Banner */}
+      <div className="p-4 sm:p-8 bg-gradient-to-b from-[#0f4c3a]/85 via-[#122620] to-[#121212] space-y-5">
+        <MobileHeader title="Offline Vault" />
 
-      {/* Header + Import Buttons */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="hidden lg:block text-2xl font-extrabold tracking-tight text-white">
-              Offline Vault
-            </h1>
-            <span className="px-2.5 py-0.5 rounded-full bg-[#242424] text-[11px] font-mono-tabular text-[var(--accent)]">
-              {offlineTracks.length} track{offlineTracks.length === 1 ? '' : 's'} •{' '}
-              {formatBytes(quota.audioBytes)}
-            </span>
-          </div>
-          <p className="text-xs text-[var(--text-secondary)] mt-1">
-            Import local MP3, FLAC, M4A, or WAV files for 100% offline playback.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-black text-xs font-bold transition-transform hover:scale-105"
-          >
-            <UploadCloud className="w-4 h-4" />
-            <span>Import Files</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => folderInputRef.current?.click()}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#242424] hover:bg-[#2a2a2a] text-xs font-bold text-white transition-colors"
-          >
-            <FolderPlus className="w-4 h-4" />
-            <span>Import Folder</span>
-          </button>
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus,.webm"
-            className="hidden"
-            onChange={(e) => {
-              if (e.target.files?.length) void runImport(e.target.files);
-              e.target.value = '';
-            }}
+        <div className="flex flex-col sm:flex-row items-center sm:items-end gap-5">
+          <SonicArtwork
+            variant="vault"
+            label="Offline Vault"
+            sublabel="ZERO INTERNET"
+            size="lg"
+            className="w-36 h-36 sm:w-48 sm:h-48 rounded-lg shadow-[0_12px_40px_rgba(0,0,0,0.6)] shrink-0"
           />
 
-          <input
-            ref={folderInputRef}
-            type="file"
-            multiple
-            webkitdirectory=""
-            className="hidden"
-            onChange={(e) => {
-              if (e.target.files?.length) void runImport(e.target.files);
-              e.target.value = '';
-            }}
-          />
-        </div>
-      </div>
-
-      {/* Filters, Search & Sort Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {(
-            [
-              ['all', 'All'],
-              ['local', 'Local Imports'],
-              ['downloaded', 'Downloaded Open'],
-              ['lossless', 'Lossless'],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setFilter(id)}
-              className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                filter === id
-                  ? 'bg-white text-black'
-                  : 'bg-[#232323] text-white hover:bg-[#2a2a2a]'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[var(--text-secondary)] absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter vault..."
-              className="pl-8 pr-3 py-1.5 rounded-full bg-[#242424] text-xs text-white placeholder:text-[var(--text-secondary)] outline-none focus:ring-1 focus:ring-white w-44"
-            />
-          </div>
-
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as VaultSort)}
-            aria-label="Sort vault tracks"
-            className="px-3 py-1.5 rounded-full bg-[#242424] text-xs font-medium text-white outline-none cursor-pointer"
-          >
-            <option value="recent">Recently Added</option>
-            <option value="title">Title A–Z</option>
-            <option value="artist">Artist A–Z</option>
-            <option value="plays">Most Played</option>
-          </select>
-
-          <button
-            type="button"
-            onClick={() => {
-              if (selectMode) clearTrackSelection();
-              setSelectMode((s) => !s);
-            }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
-              selectMode
-                ? 'bg-[var(--accent)] text-black font-bold'
-                : 'bg-[#242424] text-[var(--text-secondary)] hover:text-white'
-            }`}
-          >
-            <CheckSquare className="w-3.5 h-3.5" />
-            <span>Select</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Bulk Selection Bar */}
-      {selectMode && selectedTrackIds.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-lg bg-[#242424] border border-white/10">
-          <span className="text-xs font-bold text-white">
-            {selectedTrackIds.length} track{selectedTrackIds.length === 1 ? '' : 's'} selected
-          </span>
-          <div className="flex items-center gap-2">
-            <div className="inline-flex items-center gap-1.5">
-              <ListPlus className="w-4 h-4 text-[var(--accent)]" />
-              <select
-                defaultValue=""
-                onChange={(e) => {
-                  void handleBulkAddToPlaylist(e.target.value);
-                  e.target.value = '';
-                }}
-                aria-label="Add selected tracks to playlist"
-                className="px-3 py-1.5 rounded-full bg-[#181818] text-xs font-semibold text-white outline-none cursor-pointer"
-              >
-                <option value="" disabled>
-                  Add to Playlist...
-                </option>
-                <option value="__new__">+ New Playlist from Selection</option>
-                {customPlaylists.map((pl) => (
-                  <option key={pl.id} value={pl.id}>
-                    {pl.name}
-                  </option>
-                ))}
-              </select>
+          <div className="min-w-0 flex-1 text-center sm:text-left">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/35 text-[10px] font-bold uppercase tracking-widest text-[var(--accent)]">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>{quota.isPersisted ? 'Protected Offline Storage' : 'Offline Ready Vault'}</span>
             </div>
 
+            <h1 className="hidden lg:block text-4xl xl:text-5xl font-extrabold tracking-tight text-white mt-2">
+              Offline Vault
+            </h1>
+
+            <p className="text-xs text-white/80 mt-1.5 max-w-xl">
+              Your private, ad-free audio vault stored directly in your browser. Works on airplanes, subways, and zero signal.
+            </p>
+
+            {/* Live KPI Badges */}
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mt-3 text-xs font-mono-tabular">
+              <span className="px-2.5 py-1 rounded bg-black/30 text-white">
+                {allOfflineTracks.length} {allOfflineTracks.length === 1 ? 'track' : 'tracks'}
+              </span>
+              <span className="px-2.5 py-1 rounded bg-black/30 text-white">
+                {losslessCount} lossless
+              </span>
+              <span className="px-2.5 py-1 rounded bg-black/30 text-[var(--accent)]">
+                {formatBytes(quota.audioBytes)} audio
+              </span>
+              {!quota.isPersisted && (
+                <button
+                  type="button"
+                  onClick={() => void enablePersistentStorage()}
+                  className="px-2.5 py-1 rounded bg-white/15 hover:bg-white/25 text-white font-sans font-semibold transition-colors"
+                >
+                  Lock Storage
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Action Strip (Play Vault + Import Buttons) */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={() => void handleBulkDelete()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold"
+              onClick={handlePlayVault}
+              disabled={offlineTracks.length === 0}
+              aria-label="Play Offline Vault"
+              className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-black flex items-center justify-center shadow-xl hover:scale-105 transition-transform disabled:opacity-40"
             >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Delete</span>
+              <Play className="w-5 h-5 sm:w-6 sm:h-6 fill-current ml-0.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => toggleShuffle()}
+              aria-label="Shuffle Vault"
+              className="p-2 text-[var(--text-secondary)] hover:text-white transition-colors"
+            >
+              <Shuffle className="w-5 h-5 sm:w-6 sm:h-6" />
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white text-black text-xs font-bold hover:scale-105 transition-transform"
+            >
+              <UploadCloud className="w-4 h-4" />
+              <span>Import Files</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => folderInputRef.current?.click()}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/15 hover:bg-white/25 text-xs font-bold text-white transition-colors"
+            >
+              <FolderPlus className="w-4 h-4" />
+              <span>Import Folder</span>
             </button>
           </div>
         </div>
-      )}
+      </div>
 
-      {/* Track List or Empty Dropzone */}
-      {offlineTracks.length > 0 ? (
-        <VirtualizedTrackTable
-          tracks={offlineTracks}
-          selectable={selectMode}
-          onEditTrack={(track) => setEditingTrack(track)}
-          onDeleteTrack={(track) => void deleteTrack(track.id)}
-        />
-      ) : (
-        <div className="rounded-lg p-12 bg-[var(--bg-card)] border border-dashed border-white/20 flex flex-col items-center justify-center text-center">
-          <div className="w-14 h-14 rounded-full bg-[#242424] text-[var(--accent)] flex items-center justify-center mb-4">
-            <HardDriveDownload className="w-7 h-7" />
-          </div>
-          <h2 className="text-base font-bold text-white">
-            {search.trim() || filter !== 'all'
-              ? 'No matching tracks in Offline Vault'
-              : 'Drop Your Music Files Here'}
-          </h2>
-          <p className="text-xs text-[var(--text-secondary)] max-w-md mt-1.5">
-            A background Web Worker extracts ID3/Vorbis tags &amp; album covers, skips duplicates, and plays 100% offline.
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-2 mt-4">
-            {['MP3', 'FLAC', 'M4A', 'WAV', 'OGG', 'OPUS'].map((fmt) => (
-              <span
-                key={fmt}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#242424] text-[11px] font-mono-tabular text-[var(--text-secondary)]"
+      {/* Hidden Pickers */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus,.webm"
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.length) void runImport(e.target.files);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={folderInputRef}
+        type="file"
+        multiple
+        webkitdirectory=""
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.length) void runImport(e.target.files);
+          e.target.value = '';
+        }}
+      />
+
+      {/* Body: Filters, Search, Sort & Track List */}
+      <div className="p-4 sm:p-6 pt-3 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            {(
+              [
+                ['all', 'All'],
+                ['local', 'Local Imports'],
+                ['downloaded', 'Downloaded'],
+                ['lossless', 'Lossless'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setFilter(id)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-medium shrink-0 transition-colors ${
+                  filter === id
+                    ? 'bg-[var(--accent)] lg:bg-white text-black font-bold'
+                    : 'bg-[#232323] text-white hover:bg-[#2a2a2a]'
+                }`}
               >
-                <Music className="w-3 h-3 text-[var(--accent)]" />
-                {fmt}
-              </span>
+                {label}
+              </button>
             ))}
           </div>
+
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div className="relative flex-1 sm:flex-initial">
+              <Search className="w-3.5 h-3.5 text-[var(--text-secondary)] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Filter vault..."
+                className="pl-8 pr-3 py-1.5 rounded-full bg-[#242424] text-xs text-white placeholder:text-[var(--text-secondary)] outline-none focus:ring-1 focus:ring-white w-full sm:w-44"
+              />
+            </div>
+
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as VaultSort)}
+              aria-label="Sort vault tracks"
+              className="px-3 py-1.5 rounded-full bg-[#242424] text-xs font-medium text-white outline-none cursor-pointer"
+            >
+              <option value="recent">Recently Added</option>
+              <option value="title">Title A–Z</option>
+              <option value="artist">Artist A–Z</option>
+              <option value="plays">Most Played</option>
+            </select>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (selectMode) clearTrackSelection();
+                setSelectMode((s) => !s);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                selectMode
+                  ? 'bg-[var(--accent)] text-black font-bold'
+                  : 'bg-[#242424] text-[var(--text-secondary)] hover:text-white'
+              }`}
+            >
+              <CheckSquare className="w-3.5 h-3.5" />
+              <span>Select</span>
+            </button>
+          </div>
         </div>
-      )}
+
+        {/* Bulk Selection Bar */}
+        {selectMode && selectedTrackIds.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-lg bg-[#242424] border border-white/10">
+            <span className="text-xs font-bold text-white">
+              {selectedTrackIds.length} track{selectedTrackIds.length === 1 ? '' : 's'} selected
+            </span>
+            <div className="flex items-center gap-2">
+              <div className="inline-flex items-center gap-1.5">
+                <ListPlus className="w-4 h-4 text-[var(--accent)]" />
+                <select
+                  defaultValue=""
+                  onChange={(e) => {
+                    void handleBulkAddToPlaylist(e.target.value);
+                    e.target.value = '';
+                  }}
+                  aria-label="Add selected tracks to playlist"
+                  className="px-3 py-1.5 rounded-full bg-[#181818] text-xs font-semibold text-white outline-none cursor-pointer"
+                >
+                  <option value="" disabled>
+                    Add to Playlist...
+                  </option>
+                  <option value="__new__">+ New Playlist from Selection</option>
+                  {customPlaylists.map((pl) => (
+                    <option key={pl.id} value={pl.id}>
+                      {pl.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handleBulkDelete()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Track List or Atmospheric Empty State */}
+        {offlineTracks.length > 0 ? (
+          <VirtualizedTrackTable
+            tracks={offlineTracks}
+            selectable={selectMode}
+            onEditTrack={(track) => setEditingTrack(track)}
+            onDeleteTrack={(track) => void deleteTrack(track.id)}
+          />
+        ) : (
+          <div className="rounded-xl p-8 sm:p-12 bg-[var(--bg-card)] border border-dashed border-white/15 flex flex-col items-center justify-center text-center">
+            <div className="w-16 h-16 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center mb-4">
+              <HardDriveDownload className="w-8 h-8" />
+            </div>
+            <h2 className="text-lg font-extrabold text-white">
+              {search.trim() || filter !== 'all'
+                ? 'No matching tracks in Offline Vault'
+                : 'Build Your Zero-Internet Library'}
+            </h2>
+            <p className="text-xs text-[var(--text-secondary)] max-w-md mt-1.5 leading-relaxed">
+              Tap <strong>Import Files</strong> or drop a music folder here. SonicVault extracts album art &amp; tags in the background and skips duplicates automatically.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2 mt-5">
+              {['MP3', 'FLAC', 'M4A', 'WAV', 'OGG', 'OPUS'].map((fmt) => (
+                <span
+                  key={fmt}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#242424] text-[11px] font-mono-tabular text-[var(--text-secondary)]"
+                >
+                  <Music className="w-3 h-3 text-[var(--accent)]" />
+                  {fmt}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
 
       <MetadataEditorModal track={editingTrack} onClose={() => setEditingTrack(null)} />
     </div>

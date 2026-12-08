@@ -3,10 +3,8 @@ import {
   ArrowLeft,
   ArrowRight,
   FolderPlus,
-  Heart,
   Library,
   ListFilter,
-  ListMusic,
   Pin,
   Play,
   Plus,
@@ -15,6 +13,7 @@ import {
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { LibraryFilterChip } from '../../types/shell';
+import { getVariantForPlaylistId, SonicArtwork } from '../common/SonicArtwork';
 
 const FILTER_CHIPS: { id: Exclude<LibraryFilterChip, 'all'>; label: string }[] = [
   { id: 'playlists', label: 'Playlists' },
@@ -263,14 +262,12 @@ export const Sidebar: React.FC = () => {
               } ${sidebarCollapsed ? 'justify-center px-0' : ''}`}
             >
               {/* 48x48 Square Rounded Artwork with Hover Play */}
-              <div
-                className={`relative w-12 h-12 rounded-md bg-gradient-to-br ${pl.gradient} flex items-center justify-center shrink-0 overflow-hidden`}
-              >
-                {pl.id === 'liked-songs' ? (
-                  <Heart className="w-5 h-5 text-white fill-white" />
-                ) : (
-                  <ListMusic className="w-5 h-5 text-white/90" />
-                )}
+              <div className="relative w-12 h-12 rounded-md shrink-0 overflow-hidden">
+                <SonicArtwork
+                  variant={getVariantForPlaylistId(pl.id)}
+                  size="sm"
+                  className="w-12 h-12"
+                />
 
                 <button
                   type="button"

@@ -1,10 +1,11 @@
 import React from 'react';
-import { ChevronLeft, Heart, ListMusic, MoreHorizontal, Play, Shuffle } from 'lucide-react';
+import { ChevronLeft, MoreHorizontal, Play, Shuffle } from 'lucide-react';
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { usePlayerStore } from '../../stores/usePlayerStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { Track } from '../../types/music';
 import { formatDuration } from '../../utils/formatTime';
+import { getVariantForPlaylistId, SonicArtwork } from '../common/SonicArtwork';
 import { VirtualizedTrackTable } from '../library/VirtualizedTrackTable';
 
 export const PlaylistView: React.FC = () => {
@@ -51,17 +52,13 @@ export const PlaylistView: React.FC = () => {
           </button>
         </div>
 
-        <div
-          className={`w-48 h-48 sm:w-56 sm:h-56 rounded-md bg-gradient-to-br ${
-            current.gradient ?? 'from-[#450af5] to-[#c4efd9]'
-          } shadow-[0_8px_40px_rgba(0,0,0,0.6)] flex items-center justify-center shrink-0 text-white`}
-        >
-          {current.id === 'liked-songs' ? (
-            <Heart className="w-16 h-16 fill-white" />
-          ) : (
-            <ListMusic className="w-16 h-16" />
-          )}
-        </div>
+        <SonicArtwork
+          variant={getVariantForPlaylistId(current.id)}
+          label={current.name}
+          sublabel={current.isSmart ? 'SMART MIX' : 'PLAYLIST'}
+          size="lg"
+          className="w-48 h-48 sm:w-56 sm:h-56 rounded-md shadow-[0_8px_40px_rgba(0,0,0,0.6)] shrink-0"
+        />
 
         <div className="min-w-0 flex-1">
           <span className="text-xs font-medium text-white">
