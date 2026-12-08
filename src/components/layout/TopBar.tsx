@@ -11,24 +11,18 @@ import {
   X,
 } from 'lucide-react';
 import { useUiStore } from '../../stores/useUiStore';
+import { SonicVaultLogo } from '../common/SonicVaultLogo';
 
 export const TopBar: React.FC = () => {
-  const {
-    history,
-    historyIndex,
-    activeView,
-    goBack,
-    goForward,
-    navigate,
-  } = useUiStore();
+  const { history, historyIndex, activeView, goBack, goForward, navigate } = useUiStore();
 
   const [quickQuery, setQuickQuery] = useState('');
   const canGoBack = historyIndex > 0;
   const canGoForward = historyIndex < history.length - 1;
 
   return (
-    <header className="flex items-center justify-between gap-3 h-16 px-3 lg:px-4 bg-[var(--bg-canvas)] shrink-0 z-30">
-      {/* Left: Brand Mark (SonicVault) + Back/Forward Chevrons */}
+    <header className="hidden lg:flex items-center justify-between gap-3 h-16 px-4 bg-[var(--bg-canvas)] shrink-0 z-30">
+      {/* Left: Original SonicVault Logo + Back/Forward Chevrons */}
       <div className="flex items-center gap-3 min-w-0">
         <button
           type="button"
@@ -36,34 +30,13 @@ export const TopBar: React.FC = () => {
           className="flex items-center gap-2.5 rounded-full focus-visible:outline-2 shrink-0 group"
           title="SonicVault Home"
         >
-          <span className="w-8 h-8 rounded-full bg-[var(--accent)] flex items-center justify-center shrink-0">
-            <svg viewBox="0 0 64 64" className="w-5 h-5" fill="none" aria-hidden="true">
-              <path
-                d="M17 24.5C26.5 21.5 38.5 22.2 47.5 27"
-                stroke="#000000"
-                strokeWidth="5"
-                strokeLinecap="round"
-              />
-              <path
-                d="M19.5 33.5C27.5 31 37.5 31.6 44.5 35.5"
-                stroke="#000000"
-                strokeWidth="4.5"
-                strokeLinecap="round"
-              />
-              <path
-                d="M22 42C28.5 40 36 40.5 41.5 43.5"
-                stroke="#000000"
-                strokeWidth="4"
-                strokeLinecap="round"
-              />
-            </svg>
-          </span>
-          <span className="font-bold text-base tracking-tight text-white group-hover:text-[var(--accent)] transition-colors">
+          <SonicVaultLogo className="w-8 h-8 shrink-0" />
+          <span className="font-extrabold text-base tracking-tight text-white group-hover:text-[var(--accent)] transition-colors">
             SonicVault
           </span>
         </button>
 
-        <div className="hidden md:flex items-center gap-1.5 ml-1">
+        <div className="flex items-center gap-1.5 ml-1">
           <button
             type="button"
             onClick={goBack}
@@ -85,8 +58,8 @@ export const TopBar: React.FC = () => {
         </div>
       </div>
 
-      {/* Center: Spotify Home Circle + Iconic Wide Search Pill */}
-      <div className="hidden lg:flex items-center gap-2 flex-1 max-w-[540px] mx-auto">
+      {/* Center: Spotify Home Circle + Wide Search Pill */}
+      <div className="flex items-center gap-2 flex-1 max-w-[540px] mx-auto">
         <button
           type="button"
           onClick={() => navigate('home')}
@@ -140,16 +113,12 @@ export const TopBar: React.FC = () => {
         </div>
       </div>
 
-      {/* Right: Quick Vault Pill, Stats, Settings Profile Circle (Zero Upsells) */}
+      {/* Right: Offline Vault, Stats, Settings */}
       <div className="flex items-center gap-2 shrink-0">
         <button
           type="button"
           onClick={() => navigate('library')}
-          className={`hidden sm:inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold transition-transform hover:scale-105 ${
-            activeView === 'library'
-              ? 'bg-white text-black'
-              : 'bg-white text-black hover:bg-[#f0f0f0]'
-          }`}
+          className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold bg-white text-black hover:bg-[#f0f0f0] transition-transform hover:scale-105"
         >
           <HardDriveDownload className="w-3.5 h-3.5" />
           <span>Offline Vault</span>
@@ -158,7 +127,7 @@ export const TopBar: React.FC = () => {
         <button
           type="button"
           onClick={() => navigate('stats')}
-          aria-label="Listening Stats (Mini Wrapped)"
+          aria-label="Listening Stats"
           title="Listening Stats"
           className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
             activeView === 'stats'
@@ -172,17 +141,15 @@ export const TopBar: React.FC = () => {
         <button
           type="button"
           onClick={() => navigate('settings')}
-          aria-label="Settings & Theme Studio"
+          aria-label="Settings"
           title="Settings"
           className={`w-9 h-9 rounded-full flex items-center justify-center p-1 transition-transform hover:scale-105 ${
             activeView === 'settings' ? 'bg-white text-black' : 'bg-[#1f1f1f] text-white'
           }`}
         >
           <span
-            className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold ${
-              activeView === 'settings'
-                ? 'bg-black text-white'
-                : 'bg-[var(--accent)] text-black'
+            className={`w-7 h-7 rounded-full flex items-center justify-center ${
+              activeView === 'settings' ? 'bg-black text-white' : 'bg-[var(--accent)] text-black'
             }`}
           >
             <Settings className="w-4 h-4" />

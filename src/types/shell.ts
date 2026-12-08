@@ -1,6 +1,7 @@
 export type RouteView =
   | 'home'
   | 'search'
+  | 'your-library'
   | 'charts'
   | 'library'
   | 'playlist'
@@ -8,6 +9,8 @@ export type RouteView =
   | 'settings';
 
 export type RightDrawerTab = 'now-playing' | 'queue' | 'lyrics' | 'audio-fx';
+
+export type HomeFilterChip = 'all' | 'music' | 'offline' | 'charts';
 
 export type ThemeAccent =
   | 'spotify-green'

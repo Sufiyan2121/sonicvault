@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { repos } from '../db/repositories';
 import type {
   DemoPlaylistSummary,
+  HomeFilterChip,
   LibraryFilterChip,
   NavHistoryEntry,
   RightDrawerTab,
@@ -19,10 +20,12 @@ interface UiState {
   sidebarCollapsed: boolean;
   libraryFilter: LibraryFilterChip;
   librarySearch: string;
+  homeChip: HomeFilterChip;
 
   rightDrawerOpen: boolean;
   activeRightTab: RightDrawerTab;
   fullScreenOpen: boolean;
+  mobileDrawerOpen: boolean;
 
   themeAccent: ThemeAccent;
 
@@ -44,9 +47,11 @@ interface UiState {
   toggleSidebarCollapsed: () => void;
   setLibraryFilter: (chip: LibraryFilterChip) => void;
   setLibrarySearch: (query: string) => void;
+  setHomeChip: (chip: HomeFilterChip) => void;
   toggleRightDrawer: (tab?: RightDrawerTab) => void;
   setActiveRightTab: (tab: RightDrawerTab) => void;
   setFullScreenOpen: (open: boolean) => void;
+  setMobileDrawerOpen: (open: boolean) => void;
   setThemeAccent: (accent: ThemeAccent) => void;
   togglePreviewPlaying: () => void;
   togglePreviewLiked: () => void;
@@ -126,10 +131,12 @@ export const useUiStore = create<UiState>((set, get) => ({
   sidebarCollapsed: false,
   libraryFilter: 'all',
   librarySearch: '',
+  homeChip: 'all',
 
   rightDrawerOpen: true,
   activeRightTab: 'now-playing',
   fullScreenOpen: false,
+  mobileDrawerOpen: false,
 
   themeAccent: 'spotify-green',
 
@@ -188,6 +195,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   setLibraryFilter: (chip) =>
     set((s) => ({ libraryFilter: s.libraryFilter === chip ? 'all' : chip })),
   setLibrarySearch: (query) => set({ librarySearch: query }),
+  setHomeChip: (chip) => set({ homeChip: chip }),
 
   toggleRightDrawer: (tab) =>
     set((s) => {
@@ -205,6 +213,7 @@ export const useUiStore = create<UiState>((set, get) => ({
     void repos.settings.patch({ rightDrawerOpen: true, activeRightTab: tab });
   },
   setFullScreenOpen: (open) => set({ fullScreenOpen: open }),
+  setMobileDrawerOpen: (open) => set({ mobileDrawerOpen: open }),
 
   setThemeAccent: (accent) => {
     document.documentElement.setAttribute('data-theme', accent);

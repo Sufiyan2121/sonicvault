@@ -17,6 +17,7 @@ import type { Track } from '../../types/music';
 import { LOSSLESS_FORMATS } from '../../utils/fileHash';
 import { MetadataEditorModal } from '../library/MetadataEditorModal';
 import { VirtualizedTrackTable } from '../library/VirtualizedTrackTable';
+import { MobileHeader } from '../layout/MobileHeader';
 
 type VaultFilter = 'all' | 'local' | 'downloaded' | 'lossless';
 type VaultSort = 'recent' | 'title' | 'artist' | 'plays';
@@ -96,19 +97,23 @@ export const VaultView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
+      <MobileHeader title="Offline Vault" />
+
       {/* Header + Import Buttons */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-extrabold tracking-tight text-white">Offline Vault</h1>
+            <h1 className="hidden lg:block text-2xl font-extrabold tracking-tight text-white">
+              Offline Vault
+            </h1>
             <span className="px-2.5 py-0.5 rounded-full bg-[#242424] text-[11px] font-mono-tabular text-[var(--accent)]">
               {offlineTracks.length} track{offlineTracks.length === 1 ? '' : 's'} •{' '}
               {formatBytes(quota.audioBytes)}
             </span>
           </div>
           <p className="text-xs text-[var(--text-secondary)] mt-1">
-            Drag &amp; drop files anywhere or choose a folder for 100% offline playback.
+            Import local MP3, FLAC, M4A, or WAV files for 100% offline playback.
           </p>
         </div>
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Heart, ListMusic, MoreHorizontal, Play, Shuffle } from 'lucide-react';
+import { ChevronLeft, Heart, ListMusic, MoreHorizontal, Play, Shuffle } from 'lucide-react';
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { usePlayerStore } from '../../stores/usePlayerStore';
 import { useUiStore } from '../../stores/useUiStore';
@@ -9,6 +9,7 @@ import { VirtualizedTrackTable } from '../library/VirtualizedTrackTable';
 
 export const PlaylistView: React.FC = () => {
   const activePlaylistId = useUiStore((s) => s.activePlaylistId);
+  const goBack = useUiStore((s) => s.goBack);
   const playlists = useLibraryStore((s) => s.playlists);
   const tracksById = useLibraryStore((s) => s.tracksById);
   const getPlaylistTrackIds = useLibraryStore((s) => s.getPlaylistTrackIds);
@@ -38,9 +39,20 @@ export const PlaylistView: React.FC = () => {
   return (
     <div className="-m-4 sm:-m-6">
       {/* Classic Spotify Playlist Gradient Hero */}
-      <div className="p-6 sm:p-8 bg-gradient-to-b from-[#450af5]/70 via-[#2a1559] to-[#121212] flex flex-col sm:flex-row items-start sm:items-end gap-6">
+      <div className="p-5 sm:p-8 bg-gradient-to-b from-[#450af5]/70 via-[#2a1559] to-[#121212] flex flex-col sm:flex-row items-center sm:items-end gap-5 sm:gap-6">
+        <div className="w-full flex lg:hidden items-center justify-start -mb-2">
+          <button
+            type="button"
+            onClick={goBack}
+            aria-label="Back"
+            className="w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-white"
+          >
+            <ChevronLeft className="w-6 h-6" />
+          </button>
+        </div>
+
         <div
-          className={`w-44 h-44 sm:w-56 sm:h-56 rounded-md bg-gradient-to-br ${
+          className={`w-48 h-48 sm:w-56 sm:h-56 rounded-md bg-gradient-to-br ${
             current.gradient ?? 'from-[#450af5] to-[#c4efd9]'
           } shadow-[0_8px_40px_rgba(0,0,0,0.6)] flex items-center justify-center shrink-0 text-white`}
         >

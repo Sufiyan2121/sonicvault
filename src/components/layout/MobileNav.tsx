@@ -1,13 +1,12 @@
 import React from 'react';
-import { Compass, HardDriveDownload, Home, Library, Search } from 'lucide-react';
+import { HardDriveDownload, Home, Library, Search } from 'lucide-react';
 import { useUiStore } from '../../stores/useUiStore';
 import type { RouteView } from '../../types/shell';
 
 const MOBILE_TABS: { id: RouteView; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'home', label: 'Home', icon: Home },
   { id: 'search', label: 'Search', icon: Search },
-  { id: 'playlist', label: 'Your Library', icon: Library },
-  { id: 'charts', label: 'Charts', icon: Compass },
+  { id: 'your-library', label: 'Your Library', icon: Library },
   { id: 'library', label: 'Vault', icon: HardDriveDownload },
 ];
 
@@ -17,21 +16,22 @@ export const MobileNav: React.FC = () => {
   return (
     <nav
       aria-label="Mobile bottom navigation"
-      className="lg:hidden flex items-center justify-around h-16 px-1 bg-gradient-to-t from-black via-black/95 to-black/80 shrink-0 z-30"
+      className="lg:hidden flex items-center justify-around min-h-[60px] pb-[env(safe-area-inset-bottom)] px-1 bg-gradient-to-t from-black via-black/95 to-black/80 shrink-0 z-30"
     >
       {MOBILE_TABS.map((tab) => {
         const Icon = tab.icon;
-        const active = activeView === tab.id;
+        const active =
+          activeView === tab.id || (tab.id === 'your-library' && activeView === 'playlist');
         return (
           <button
             key={tab.id}
             type="button"
-            onClick={() => navigate(tab.id, tab.id === 'playlist' ? 'liked-songs' : undefined)}
-            className={`min-w-[56px] min-h-[44px] flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors ${
+            onClick={() => navigate(tab.id)}
+            className={`min-w-[64px] min-h-[48px] flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors ${
               active ? 'text-white' : 'text-[var(--text-secondary)]'
             }`}
           >
-            <Icon className="w-5 h-5" />
+            <Icon className={`w-6 h-6 ${active ? 'stroke-[2.4]' : ''}`} />
             <span>{tab.label}</span>
           </button>
         );

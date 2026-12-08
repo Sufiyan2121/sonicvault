@@ -6,10 +6,12 @@ import { RightDrawer } from './RightDrawer';
 import { BottomPlayerBar } from './BottomPlayerBar';
 import { MobileMiniPlayer } from './MobileMiniPlayer';
 import { MobileNav } from './MobileNav';
+import { MobileProfileDrawer } from './MobileProfileDrawer';
 import { FullScreenPreviewModal } from './FullScreenPreviewModal';
 import { DropzoneOverlay } from '../library/DropzoneOverlay';
 import { HomeView } from '../views/HomeView';
 import { SearchView } from '../views/SearchView';
+import { MobileLibraryView } from '../views/MobileLibraryView';
 import { ChartsView } from '../views/ChartsView';
 import { VaultView } from '../views/VaultView';
 import { PlaylistView } from '../views/PlaylistView';
@@ -25,6 +27,8 @@ export const AppShell: React.FC = () => {
         return <HomeView />;
       case 'search':
         return <SearchView />;
+      case 'your-library':
+        return <MobileLibraryView />;
       case 'charts':
         return <ChartsView />;
       case 'library':
@@ -39,11 +43,11 @@ export const AppShell: React.FC = () => {
   };
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {/* Spotify Global Top Header Bar */}
+    <div className="h-[100dvh] w-screen flex flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      {/* Spotify Desktop Global Top Bar (Hidden on Mobile; mobile uses native per-screen headers) */}
       <TopBar />
 
-      {/* Spotify 3-Panel Rounded Bento Area (8px pure black gaps) */}
+      {/* Spotify 3-Panel Rounded Bento Area on Desktop, Full-Screen Clean Surface on Mobile */}
       <div className="flex-1 flex gap-2 px-0 lg:px-2 min-h-0 overflow-hidden">
         <Sidebar />
 
@@ -51,7 +55,7 @@ export const AppShell: React.FC = () => {
           aria-label="Main view"
           className="flex-1 min-w-0 min-h-0 overflow-y-auto bg-[var(--bg-surface)] lg:rounded-lg"
         >
-          <div className="p-4 sm:p-6">{renderView()}</div>
+          <div className="p-4 sm:p-6 pb-6">{renderView()}</div>
         </main>
 
         <RightDrawer />
@@ -60,9 +64,12 @@ export const AppShell: React.FC = () => {
       {/* Desktop Persistent Player Bar */}
       <BottomPlayerBar />
 
-      {/* Mobile Floating Mini-Player + Translucent Bottom Tab Bar */}
+      {/* Mobile Floating Mini-Player + Bottom Tab Bar */}
       <MobileMiniPlayer />
       <MobileNav />
+
+      {/* Mobile Profile Slide-Over Drawer */}
+      <MobileProfileDrawer />
 
       {/* Full-Screen Immersive Sheet */}
       <FullScreenPreviewModal />

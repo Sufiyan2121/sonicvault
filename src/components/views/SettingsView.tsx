@@ -5,6 +5,7 @@ import { useAudioFxStore } from '../../stores/useAudioFxStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useUiStore } from '../../stores/useUiStore';
 import { THEME_PRESETS } from '../../types/shell';
+import { MobileHeader } from '../layout/MobileHeader';
 
 export const SettingsView: React.FC = () => {
   const { themeAccent, setThemeAccent } = useUiStore();
@@ -41,7 +42,8 @@ export const SettingsView: React.FC = () => {
 
   return (
     <div className="space-y-6 max-w-3xl">
-      <div>
+      <MobileHeader title="Settings" />
+      <div className="hidden lg:block">
         <h1 className="text-2xl font-extrabold tracking-tight text-white">Settings</h1>
         <p className="text-xs text-[var(--text-secondary)] mt-1">
           All preferences below persist automatically in local IndexedDB across browser reloads.

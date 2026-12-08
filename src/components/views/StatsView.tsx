@@ -1,5 +1,6 @@
 import React from 'react';
 import { BarChart3, Clock, Disc3, Flame, HardDrive } from 'lucide-react';
+import { MobileHeader } from '../layout/MobileHeader';
 
 export const StatsView: React.FC = () => {
   const kpis = [
@@ -11,7 +12,8 @@ export const StatsView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div>
+      <MobileHeader title="Your Sound Capsule" />
+      <div className="hidden lg:block">
         <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
           <BarChart3 className="w-3.5 h-3.5" />
           <span>Personal Listening Stats</span>

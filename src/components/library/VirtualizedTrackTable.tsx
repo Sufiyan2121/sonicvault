@@ -35,25 +35,33 @@ const TrackRow: React.FC<TrackRowProps> = ({
 
   return (
     <div
+      onClick={() => {
+        if (selectable) {
+          onToggleSelect?.(track.id);
+        } else if (window.innerWidth < 1024) {
+          onPlay();
+        }
+      }}
       onDoubleClick={onPlay}
-      className={`group grid items-center gap-3 px-3 h-14 rounded-md transition-colors ${
+      className={`group grid items-center gap-3 px-2 sm:px-3 h-16 sm:h-14 rounded-md transition-colors cursor-pointer ${
         selectable
-          ? 'grid-cols-[24px_32px_minmax(0,2fr)_minmax(0,1.2fr)_90px_88px]'
-          : 'grid-cols-[32px_minmax(0,2fr)_minmax(0,1.2fr)_90px_88px]'
-      } ${isSelected ? 'bg-[#2a2a2a]' : 'hover:bg-white/10'}`}
+          ? 'grid-cols-[24px_minmax(0,1fr)_auto] sm:grid-cols-[24px_32px_minmax(0,2fr)_minmax(0,1.2fr)_90px_110px]'
+          : 'grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[32px_minmax(0,2fr)_minmax(0,1.2fr)_90px_110px]'
+      } ${isSelected ? 'bg-[#2a2a2a]' : 'hover:bg-white/10 active:bg-white/15'}`}
     >
       {selectable && (
         <input
           type="checkbox"
           checked={isSelected}
+          onClick={(e) => e.stopPropagation()}
           onChange={() => onToggleSelect?.(track.id)}
           aria-label={`Select ${track.title}`}
           className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
         />
       )}
 
-      {/* # / Hover Play */}
-      <div className="flex items-center justify-center">
+      {/* # / Hover Play (Desktop) */}
+      <div className="hidden sm:flex items-center justify-center">
         <span
           className={`font-mono-tabular text-xs group-hover:hidden ${
             isCurrent ? 'text-[var(--accent)] font-bold' : 'text-[var(--text-secondary)]'
@@ -63,7 +71,10 @@ const TrackRow: React.FC<TrackRowProps> = ({
         </span>
         <button
           type="button"
-          onClick={onPlay}
+          onClick={(e) => {
+            e.stopPropagation();
+            onPlay();
+          }}
           aria-label={`Play ${track.title}`}
           className="hidden group-hover:flex items-center justify-center text-white"
         >
@@ -71,9 +82,9 @@ const TrackRow: React.FC<TrackRowProps> = ({
         </button>
       </div>
 
-      {/* Cover + Title + Artist + Micro Badge */}
+      {/* Cover + Title + Artist */}
       <div className="flex items-center gap-3 min-w-0">
-        <div className="w-10 h-10 rounded bg-[#282828] flex items-center justify-center shrink-0 overflow-hidden">
+        <div className="w-12 h-12 sm:w-10 sm:h-10 rounded bg-[#282828] flex items-center justify-center shrink-0 overflow-hidden">
           {artUrl ? (
             <img src={artUrl} alt="" className="w-full h-full object-cover" />
           ) : (
@@ -95,35 +106,49 @@ const TrackRow: React.FC<TrackRowProps> = ({
               </span>
             )}
           </div>
-          <div className="text-xs text-[var(--text-secondary)] truncate">{track.artist}</div>
+          <div className="text-xs text-[var(--text-secondary)] truncate">
+            {track.artist}
+            {track.fileFormat ? ` • ${track.fileFormat}` : ''}
+          </div>
         </div>
       </div>
 
-      {/* Album */}
-      <div className="hidden md:block text-xs text-[var(--text-secondary)] truncate">
+      {/* Album (Tablet/Desktop) */}
+      <div className="hidden sm:block text-xs text-[var(--text-secondary)] truncate">
         {track.album}
       </div>
 
-      {/* Source / Offline Status */}
+      {/* Source / Offline Status (Desktop) */}
       <div className="hidden sm:flex items-center justify-end">
         <span className="px-2 py-0.5 rounded-full bg-[#242424] text-[10px] font-semibold text-[var(--accent)]">
           {track.sourceType === 'local' ? 'LOCAL' : track.isOfflineReady ? 'OFFLINE' : 'STREAM'}
         </span>
       </div>
 
-      {/* Like + Actions + Duration */}
-      <div className="flex items-center justify-end gap-2">
+      {/* Like + Edit + Delete + Duration */}
+      <div
+        className="flex items-center justify-end gap-1.5 sm:gap-2"
+        onClick={(e) => e.stopPropagation()}
+      >
         <button
           type="button"
           onClick={() => void toggleLikeTrack(track.id)}
           aria-label={track.isLiked ? 'Remove from Liked Songs' : 'Save to Liked Songs'}
-          className={`w-4 h-4 rounded-full flex items-center justify-center transition-opacity ${
+          className={`w-8 h-8 sm:w-5 sm:h-5 rounded-full flex items-center justify-center transition-opacity ${
             track.isLiked
-              ? 'bg-[var(--accent)] text-black opacity-100'
-              : 'border border-[var(--text-secondary)] text-transparent opacity-0 group-hover:opacity-100 hover:border-white'
+              ? 'text-black'
+              : 'text-transparent sm:opacity-0 sm:group-hover:opacity-100'
           }`}
         >
-          <Check className="w-2.5 h-2.5 stroke-[3]" />
+          <span
+            className={`w-4 h-4 rounded-full flex items-center justify-center ${
+              track.isLiked
+                ? 'bg-[var(--accent)] text-black'
+                : 'border border-[var(--text-secondary)] text-transparent hover:border-white'
+            }`}
+          >
+            <Check className="w-2.5 h-2.5 stroke-[3]" />
+          </span>
         </button>
 
         {onEdit && track.sourceType === 'local' && (
@@ -131,7 +156,7 @@ const TrackRow: React.FC<TrackRowProps> = ({
             type="button"
             onClick={() => onEdit(track)}
             aria-label={`Edit ${track.title}`}
-            className="opacity-0 group-hover:opacity-100 p-1 text-[var(--text-secondary)] hover:text-white transition-opacity"
+            className="sm:opacity-0 sm:group-hover:opacity-100 p-1.5 text-[var(--text-secondary)] hover:text-white transition-opacity"
           >
             <Pencil className="w-3.5 h-3.5" />
           </button>
@@ -142,13 +167,13 @@ const TrackRow: React.FC<TrackRowProps> = ({
             type="button"
             onClick={() => onDelete(track)}
             aria-label={`Delete ${track.title}`}
-            className="opacity-0 group-hover:opacity-100 p-1 text-[var(--text-secondary)] hover:text-rose-400 transition-opacity"
+            className="sm:opacity-0 sm:group-hover:opacity-100 p-1.5 text-[var(--text-secondary)] hover:text-rose-400 transition-opacity"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
         )}
 
-        <span className="font-mono-tabular text-xs text-[var(--text-secondary)] w-10 text-right">
+        <span className="hidden sm:inline-block font-mono-tabular text-xs text-[var(--text-secondary)] w-10 text-right">
           {formatDuration(track.durationSec)}
         </span>
       </div>
@@ -178,7 +203,7 @@ export const VirtualizedTrackTable: React.FC<VirtualizedTrackTableProps> = ({
   const rowVirtualizer = useVirtualizer({
     count: tracks.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => 56,
+    estimateSize: () => (typeof window !== 'undefined' && window.innerWidth < 640 ? 64 : 56),
     overscan: 10,
   });
 
@@ -186,32 +211,27 @@ export const VirtualizedTrackTable: React.FC<VirtualizedTrackTableProps> = ({
 
   return (
     <div className="flex flex-col">
-      {/* Table Header */}
+      {/* Desktop Table Header */}
       <div
-        className={`grid items-center gap-3 px-3 py-2 border-b border-white/10 text-xs font-medium text-[var(--text-secondary)] ${
+        className={`hidden sm:grid items-center gap-3 px-3 py-2 border-b border-white/10 text-xs font-medium text-[var(--text-secondary)] ${
           selectable
-            ? 'grid-cols-[24px_32px_minmax(0,2fr)_minmax(0,1.2fr)_90px_88px]'
-            : 'grid-cols-[32px_minmax(0,2fr)_minmax(0,1.2fr)_90px_88px]'
+            ? 'grid-cols-[24px_32px_minmax(0,2fr)_minmax(0,1.2fr)_90px_110px]'
+            : 'grid-cols-[32px_minmax(0,2fr)_minmax(0,1.2fr)_90px_110px]'
         }`}
       >
         {selectable && <span />}
         <span className="text-center">#</span>
         <span>Title</span>
-        <span className="hidden md:block">Album</span>
-        <span className="hidden sm:block text-right">Source</span>
+        <span>Album</span>
+        <span className="text-right">Source</span>
         <span className="flex justify-end">
           <Clock className="w-4 h-4" />
         </span>
       </div>
 
       {/* Virtualized Viewport */}
-      <div
-        ref={parentRef}
-        className="max-h-[540px] overflow-y-auto pt-1"
-      >
-        <div
-          style={{ height: `${rowVirtualizer.getTotalSize()}px`, position: 'relative' }}
-        >
+      <div ref={parentRef} className="max-h-[540px] overflow-y-auto pt-1">
+        <div style={{ height: `${rowVirtualizer.getTotalSize()}px`, position: 'relative' }}>
           {rowVirtualizer.getVirtualItems().map((virtualRow) => {
             const track = tracks[virtualRow.index];
             return (

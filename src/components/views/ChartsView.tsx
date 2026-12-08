@@ -1,6 +1,7 @@
 import React from 'react';
 import { Clock, Globe, Play } from 'lucide-react';
 import { useUiStore } from '../../stores/useUiStore';
+import { MobileHeader } from '../layout/MobileHeader';
 
 export const ChartsView: React.FC = () => {
   const { togglePreviewPlaying } = useUiStore();
@@ -8,8 +9,11 @@ export const ChartsView: React.FC = () => {
   return (
     <div className="space-y-6 -m-4 sm:-m-6">
       {/* Spotify Chart Hero */}
-      <div className="p-6 sm:p-8 bg-gradient-to-b from-[#1e4d40] via-[#152e27] to-[#121212] flex flex-col sm:flex-row items-start sm:items-end gap-6">
-        <div className="w-40 h-40 sm:w-52 sm:h-52 rounded-md bg-gradient-to-br from-[#148367] to-[#0a2d24] shadow-2xl flex flex-col items-center justify-center shrink-0 p-4 text-center">
+      <div className="p-5 sm:p-8 bg-gradient-to-b from-[#1e4d40] via-[#152e27] to-[#121212] flex flex-col sm:flex-row items-center sm:items-end gap-5 sm:gap-6">
+        <div className="w-full lg:hidden">
+          <MobileHeader title="Charts" />
+        </div>
+        <div className="w-44 h-44 sm:w-52 sm:h-52 rounded-md bg-gradient-to-br from-[#148367] to-[#0a2d24] shadow-2xl flex flex-col items-center justify-center shrink-0 p-4 text-center">
           <Globe className="w-14 h-14 text-white mb-2" />
           <span className="text-lg font-extrabold tracking-tight text-white">Top 50</span>
           <span className="text-[11px] uppercase tracking-widest text-white/80">Global</span>
