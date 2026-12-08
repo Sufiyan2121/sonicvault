@@ -1,0 +1,247 @@
+import React, { useRef } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import { Check, Clock, Disc3, Pencil, Play, Trash2 } from 'lucide-react';
+import { useLibraryStore } from '../../stores/useLibraryStore';
+import { usePlayerStore } from '../../stores/usePlayerStore';
+import type { Track } from '../../types/music';
+import { useTrackArtworkUrl } from '../../utils/artworkCache';
+import { formatDuration } from '../../utils/formatTime';
+
+interface TrackRowProps {
+  track: Track;
+  index: number;
+  isCurrent: boolean;
+  isSelected: boolean;
+  selectable?: boolean;
+  onPlay: () => void;
+  onEdit?: (track: Track) => void;
+  onDelete?: (track: Track) => void;
+  onToggleSelect?: (trackId: string) => void;
+}
+
+const TrackRow: React.FC<TrackRowProps> = ({
+  track,
+  index,
+  isCurrent,
+  isSelected,
+  selectable,
+  onPlay,
+  onEdit,
+  onDelete,
+  onToggleSelect,
+}) => {
+  const toggleLikeTrack = useLibraryStore((s) => s.toggleLikeTrack);
+  const artUrl = useTrackArtworkUrl(track.id, track.artworkUrl);
+
+  return (
+    <div
+      onDoubleClick={onPlay}
+      className={`group grid items-center gap-3 px-3 h-14 rounded-md transition-colors ${
+        selectable
+          ? 'grid-cols-[24px_32px_minmax(0,2fr)_minmax(0,1.2fr)_90px_88px]'
+          : 'grid-cols-[32px_minmax(0,2fr)_minmax(0,1.2fr)_90px_88px]'
+      } ${isSelected ? 'bg-[#2a2a2a]' : 'hover:bg-white/10'}`}
+    >
+      {selectable && (
+        <input
+          type="checkbox"
+          checked={isSelected}
+          onChange={() => onToggleSelect?.(track.id)}
+          aria-label={`Select ${track.title}`}
+          className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
+        />
+      )}
+
+      {/* # / Hover Play */}
+      <div className="flex items-center justify-center">
+        <span
+          className={`font-mono-tabular text-xs group-hover:hidden ${
+            isCurrent ? 'text-[var(--accent)] font-bold' : 'text-[var(--text-secondary)]'
+          }`}
+        >
+          {index + 1}
+        </span>
+        <button
+          type="button"
+          onClick={onPlay}
+          aria-label={`Play ${track.title}`}
+          className="hidden group-hover:flex items-center justify-center text-white"
+        >
+          <Play className="w-4 h-4 fill-current" />
+        </button>
+      </div>
+
+      {/* Cover + Title + Artist + Micro Badge */}
+      <div className="flex items-center gap-3 min-w-0">
+        <div className="w-10 h-10 rounded bg-[#282828] flex items-center justify-center shrink-0 overflow-hidden">
+          {artUrl ? (
+            <img src={artUrl} alt="" className="w-full h-full object-cover" />
+          ) : (
+            <Disc3 className="w-5 h-5 text-[var(--text-secondary)]" />
+          )}
+        </div>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className={`text-sm font-medium truncate ${
+                isCurrent ? 'text-[var(--accent)]' : 'text-white'
+              }`}
+            >
+              {track.title}
+            </span>
+            {track.fileFormat && (
+              <span className="hidden sm:inline-block px-1.5 py-0.2 rounded bg-[#242424] text-[9px] font-mono-tabular font-semibold text-[var(--text-secondary)] shrink-0">
+                {track.fileFormat}
+              </span>
+            )}
+          </div>
+          <div className="text-xs text-[var(--text-secondary)] truncate">{track.artist}</div>
+        </div>
+      </div>
+
+      {/* Album */}
+      <div className="hidden md:block text-xs text-[var(--text-secondary)] truncate">
+        {track.album}
+      </div>
+
+      {/* Source / Offline Status */}
+      <div className="hidden sm:flex items-center justify-end">
+        <span className="px-2 py-0.5 rounded-full bg-[#242424] text-[10px] font-semibold text-[var(--accent)]">
+          {track.sourceType === 'local' ? 'LOCAL' : track.isOfflineReady ? 'OFFLINE' : 'STREAM'}
+        </span>
+      </div>
+
+      {/* Like + Actions + Duration */}
+      <div className="flex items-center justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => void toggleLikeTrack(track.id)}
+          aria-label={track.isLiked ? 'Remove from Liked Songs' : 'Save to Liked Songs'}
+          className={`w-4 h-4 rounded-full flex items-center justify-center transition-opacity ${
+            track.isLiked
+              ? 'bg-[var(--accent)] text-black opacity-100'
+              : 'border border-[var(--text-secondary)] text-transparent opacity-0 group-hover:opacity-100 hover:border-white'
+          }`}
+        >
+          <Check className="w-2.5 h-2.5 stroke-[3]" />
+        </button>
+
+        {onEdit && track.sourceType === 'local' && (
+          <button
+            type="button"
+            onClick={() => onEdit(track)}
+            aria-label={`Edit ${track.title}`}
+            className="opacity-0 group-hover:opacity-100 p-1 text-[var(--text-secondary)] hover:text-white transition-opacity"
+          >
+            <Pencil className="w-3.5 h-3.5" />
+          </button>
+        )}
+
+        {onDelete && (
+          <button
+            type="button"
+            onClick={() => onDelete(track)}
+            aria-label={`Delete ${track.title}`}
+            className="opacity-0 group-hover:opacity-100 p-1 text-[var(--text-secondary)] hover:text-rose-400 transition-opacity"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        )}
+
+        <span className="font-mono-tabular text-xs text-[var(--text-secondary)] w-10 text-right">
+          {formatDuration(track.durationSec)}
+        </span>
+      </div>
+    </div>
+  );
+};
+
+interface VirtualizedTrackTableProps {
+  tracks: Track[];
+  selectable?: boolean;
+  onEditTrack?: (track: Track) => void;
+  onDeleteTrack?: (track: Track) => void;
+}
+
+export const VirtualizedTrackTable: React.FC<VirtualizedTrackTableProps> = ({
+  tracks,
+  selectable = false,
+  onEditTrack,
+  onDeleteTrack,
+}) => {
+  const parentRef = useRef<HTMLDivElement>(null);
+  const currentTrackId = usePlayerStore((s) => s.currentTrackId);
+  const setQueueAndSelect = usePlayerStore((s) => s.setQueueAndSelect);
+  const selectedTrackIds = useLibraryStore((s) => s.selectedTrackIds);
+  const toggleTrackSelection = useLibraryStore((s) => s.toggleTrackSelection);
+
+  const rowVirtualizer = useVirtualizer({
+    count: tracks.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => 56,
+    overscan: 10,
+  });
+
+  const allIds = tracks.map((t) => t.id);
+
+  return (
+    <div className="flex flex-col">
+      {/* Table Header */}
+      <div
+        className={`grid items-center gap-3 px-3 py-2 border-b border-white/10 text-xs font-medium text-[var(--text-secondary)] ${
+          selectable
+            ? 'grid-cols-[24px_32px_minmax(0,2fr)_minmax(0,1.2fr)_90px_88px]'
+            : 'grid-cols-[32px_minmax(0,2fr)_minmax(0,1.2fr)_90px_88px]'
+        }`}
+      >
+        {selectable && <span />}
+        <span className="text-center">#</span>
+        <span>Title</span>
+        <span className="hidden md:block">Album</span>
+        <span className="hidden sm:block text-right">Source</span>
+        <span className="flex justify-end">
+          <Clock className="w-4 h-4" />
+        </span>
+      </div>
+
+      {/* Virtualized Viewport */}
+      <div
+        ref={parentRef}
+        className="max-h-[540px] overflow-y-auto pt-1"
+      >
+        <div
+          style={{ height: `${rowVirtualizer.getTotalSize()}px`, position: 'relative' }}
+        >
+          {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+            const track = tracks[virtualRow.index];
+            return (
+              <div
+                key={track.id}
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  width: '100%',
+                  height: `${virtualRow.size}px`,
+                  transform: `translateY(${virtualRow.start}px)`,
+                }}
+              >
+                <TrackRow
+                  track={track}
+                  index={virtualRow.index}
+                  isCurrent={currentTrackId === track.id}
+                  isSelected={selectedTrackIds.includes(track.id)}
+                  selectable={selectable}
+                  onPlay={() => setQueueAndSelect(allIds, track.id)}
+                  onEdit={onEditTrack}
+                  onDelete={onDeleteTrack}
+                  onToggleSelect={toggleTrackSelection}
+                />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};

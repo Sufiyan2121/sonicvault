@@ -1,0 +1,74 @@
+import React from 'react';
+import { useUiStore } from '../../stores/useUiStore';
+import { Sidebar } from './Sidebar';
+import { TopBar } from './TopBar';
+import { RightDrawer } from './RightDrawer';
+import { BottomPlayerBar } from './BottomPlayerBar';
+import { MobileMiniPlayer } from './MobileMiniPlayer';
+import { MobileNav } from './MobileNav';
+import { FullScreenPreviewModal } from './FullScreenPreviewModal';
+import { DropzoneOverlay } from '../library/DropzoneOverlay';
+import { HomeView } from '../views/HomeView';
+import { SearchView } from '../views/SearchView';
+import { ChartsView } from '../views/ChartsView';
+import { VaultView } from '../views/VaultView';
+import { PlaylistView } from '../views/PlaylistView';
+import { StatsView } from '../views/StatsView';
+import { SettingsView } from '../views/SettingsView';
+
+export const AppShell: React.FC = () => {
+  const activeView = useUiStore((s) => s.activeView);
+
+  const renderView = () => {
+    switch (activeView) {
+      case 'home':
+        return <HomeView />;
+      case 'search':
+        return <SearchView />;
+      case 'charts':
+        return <ChartsView />;
+      case 'library':
+        return <VaultView />;
+      case 'playlist':
+        return <PlaylistView />;
+      case 'stats':
+        return <StatsView />;
+      case 'settings':
+        return <SettingsView />;
+    }
+  };
+
+  return (
+    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      {/* Spotify Global Top Header Bar */}
+      <TopBar />
+
+      {/* Spotify 3-Panel Rounded Bento Area (8px pure black gaps) */}
+      <div className="flex-1 flex gap-2 px-0 lg:px-2 min-h-0 overflow-hidden">
+        <Sidebar />
+
+        <main
+          aria-label="Main view"
+          className="flex-1 min-w-0 min-h-0 overflow-y-auto bg-[var(--bg-surface)] lg:rounded-lg"
+        >
+          <div className="p-4 sm:p-6">{renderView()}</div>
+        </main>
+
+        <RightDrawer />
+      </div>
+
+      {/* Desktop Persistent Player Bar */}
+      <BottomPlayerBar />
+
+      {/* Mobile Floating Mini-Player + Translucent Bottom Tab Bar */}
+      <MobileMiniPlayer />
+      <MobileNav />
+
+      {/* Full-Screen Immersive Sheet */}
+      <FullScreenPreviewModal />
+
+      {/* Global Drag & Drop Audio Import Overlay */}
+      <DropzoneOverlay />
+    </div>
+  );
+};

@@ -1,0 +1,72 @@
+/* Spotify Exact Dark Color Tokens + Optional Accent Overrides */
+
+:root,
+[data-theme='spotify-green'] {
+  --accent: #1ed760;
+  --accent-base: #1db954;
+  --accent-hover: #3be477;
+  --accent-pressed: #169c46;
+  --accent-contrast: #000000;
+  --accent-soft: rgba(30, 215, 96, 0.14);
+}
+
+[data-theme='cyber-cyan'] {
+  --accent: #22d3ee;
+  --accent-base: #06b6d4;
+  --accent-hover: #67e8f9;
+  --accent-pressed: #0891b2;
+  --accent-contrast: #000000;
+  --accent-soft: rgba(34, 211, 238, 0.14);
+}
+
+[data-theme='solar-amber'] {
+  --accent: #f59e0b;
+  --accent-base: #d97706;
+  --accent-hover: #fbbf24;
+  --accent-pressed: #b45309;
+  --accent-contrast: #000000;
+  --accent-soft: rgba(245, 158, 11, 0.14);
+}
+
+[data-theme='ultraviolet'] {
+  --accent: #a855f7;
+  --accent-base: #9333ea;
+  --accent-hover: #c084fc;
+  --accent-pressed: #7e22ce;
+  --accent-contrast: #ffffff;
+  --accent-soft: rgba(168, 85, 247, 0.16);
+}
+
+[data-theme='crimson-rose'] {
+  --accent: #fb7185;
+  --accent-base: #e11d48;
+  --accent-hover: #fda4af;
+  --accent-pressed: #be123c;
+  --accent-contrast: #000000;
+  --accent-soft: rgba(251, 113, 133, 0.14);
+}
+
+:root {
+  /* Spotify Exact Surfaces */
+  --bg-canvas: #000000;
+  --bg-surface: #121212;
+  --bg-card: #181818;
+  --bg-elevated: #242424;
+  --bg-hover: #282828;
+  --bg-highlight: #2a2a2a;
+  --bg-floating: #282828;
+  --bg-player: #000000;
+
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(255, 255, 255, 0.16);
+
+  /* Spotify Exact Text Hierarchy */
+  --text-primary: #ffffff;
+  --text-secondary: #b3b3b3;
+  --text-muted: #727272;
+  --text-subdued: #a7a7a7;
+
+  /* Spotify Scrubber & Slider Tracks */
+  --track-bg: #4d4d4d;
+  --track-fill: #ffffff;
+}
