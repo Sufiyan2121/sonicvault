@@ -1,7 +1,13 @@
 import React from 'react';
 import { Check, Disc3, ListOrdered, Maximize2, Mic2, Sliders, X } from 'lucide-react';
+import { playbackRouter } from '../../audio/PlaybackRouter';
+import { useLibraryStore } from '../../stores/useLibraryStore';
+import { usePlayerStore } from '../../stores/usePlayerStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { RightDrawerTab } from '../../types/shell';
+import { useTrackArtworkUrl } from '../../utils/artworkCache';
+import { AudioFxPanel } from '../player/AudioFxPanel';
+import { QueuePanel } from '../player/QueuePanel';
 
 const TABS: { id: RightDrawerTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'now-playing', label: 'Playing', icon: Disc3 },
@@ -14,12 +20,29 @@ export const RightDrawer: React.FC = () => {
   const {
     rightDrawerOpen,
     activeRightTab,
-    previewLiked,
     setActiveRightTab,
     toggleRightDrawer,
-    togglePreviewLiked,
     setFullScreenOpen,
   } = useUiStore();
+
+  const currentTrackId = usePlayerStore((s) => s.currentTrackId);
+  const priorityQueueIds = usePlayerStore((s) => s.priorityQueueIds);
+  const activeQueueIds = usePlayerStore((s) => s.activeQueueIds);
+  const currentIndex = usePlayerStore((s) => s.currentIndex);
+
+  const tracksById = useLibraryStore((s) => s.tracksById);
+  const toggleLikeTrack = useLibraryStore((s) => s.toggleLikeTrack);
+
+  const currentTrack = currentTrackId ? tracksById[currentTrackId] : undefined;
+  const artUrl = useTrackArtworkUrl(currentTrack?.id ?? null, currentTrack?.artworkUrl);
+
+  const nextId =
+    priorityQueueIds[0] ??
+    (currentIndex >= 0 && currentIndex + 1 < activeQueueIds.length
+      ? activeQueueIds[currentIndex + 1]
+      : null);
+  const nextTrack = nextId ? tracksById[nextId] : undefined;
+  const nextArtUrl = useTrackArtworkUrl(nextTrack?.id ?? null, nextTrack?.artworkUrl);
 
   if (!rightDrawerOpen) return null;
 
@@ -28,10 +51,10 @@ export const RightDrawer: React.FC = () => {
       aria-label="Now Playing View"
       className="hidden xl:flex flex-col w-[320px] shrink-0 h-full bg-[var(--bg-surface)] rounded-lg overflow-hidden"
     >
-      {/* Top Bar (Spotify Now Playing Header) */}
+      {/* Top Bar */}
       <div className="flex items-center justify-between px-4 h-14 shrink-0">
         <span className="text-sm font-bold text-white truncate">
-          {activeRightTab === 'now-playing' && 'Liked Songs'}
+          {activeRightTab === 'now-playing' && (currentTrack ? currentTrack.album : 'Now Playing')}
           {activeRightTab === 'queue' && 'Queue'}
           {activeRightTab === 'lyrics' && 'Lyrics'}
           {activeRightTab === 'audio-fx' && 'Audio FX Studio'}
@@ -57,7 +80,7 @@ export const RightDrawer: React.FC = () => {
         </div>
       </div>
 
-      {/* Compact Context Tab Strip */}
+      {/* Context Tab Strip */}
       <div className="px-4 pb-3 flex items-center gap-1.5">
         {TABS.map((tab) => {
           const Icon = tab.icon;
@@ -84,36 +107,48 @@ export const RightDrawer: React.FC = () => {
       <div className="flex-1 overflow-y-auto px-4 pb-4 space-y-4">
         {activeRightTab === 'now-playing' && (
           <>
-            {/* Square Cover Art */}
-            <div className="aspect-square rounded-lg bg-gradient-to-br from-[#2e2e38] via-[#1b2e26] to-[#121212] flex items-center justify-center shadow-xl">
-              <Disc3 className="w-20 h-20 text-[var(--accent)]" />
+            <div className="aspect-square rounded-lg bg-gradient-to-br from-[#2e2e38] via-[#1b2e26] to-[#121212] flex items-center justify-center shadow-xl overflow-hidden">
+              {artUrl ? (
+                <img src={artUrl} alt="" className="w-full h-full object-cover" />
+              ) : (
+                <Disc3 className="w-20 h-20 text-[var(--accent)]" />
+              )}
             </div>
 
-            {/* Track Title + Artist + Spotify Green Checkmark */}
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="text-xl font-bold text-white truncate hover:underline cursor-pointer">
-                  SonicVault Ready
+                <h2 className="text-xl font-bold text-white truncate">
+                  {currentTrack ? currentTrack.title : 'SonicVault Ready'}
                 </h2>
-                <p className="text-sm text-[var(--text-secondary)] truncate hover:underline cursor-pointer">
-                  Pick any song • Ad-free
+                <p className="text-sm text-[var(--text-secondary)] truncate">
+                  {currentTrack ? currentTrack.artist : 'Pick any song • Ad-free'}
                 </p>
+                {currentTrack && (
+                  <span className="inline-block mt-1.5 px-2 py-0.5 rounded bg-[#242424] text-[10px] font-mono-tabular font-semibold text-[var(--accent)]">
+                    {currentTrack.sourceType.toUpperCase()}
+                    {currentTrack.fileFormat ? ` • ${currentTrack.fileFormat}` : ''}
+                    {currentTrack.bitrateKbps ? ` • ${currentTrack.bitrateKbps}k` : ''}
+                  </span>
+                )}
               </div>
-              <button
-                type="button"
-                onClick={togglePreviewLiked}
-                aria-label={previewLiked ? 'Saved in Liked Songs' : 'Save to Liked Songs'}
-                className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-1 transition-transform hover:scale-105 ${
-                  previewLiked
-                    ? 'bg-[var(--accent)] text-black'
-                    : 'border-2 border-[var(--text-secondary)] text-transparent hover:border-white'
-                }`}
-              >
-                <Check className="w-4 h-4 stroke-[3]" />
-              </button>
+
+              {currentTrack && (
+                <button
+                  type="button"
+                  onClick={() => void toggleLikeTrack(currentTrack.id)}
+                  aria-label={currentTrack.isLiked ? 'Saved in Liked Songs' : 'Save to Liked Songs'}
+                  className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-1 transition-transform hover:scale-105 ${
+                    currentTrack.isLiked
+                      ? 'bg-[var(--accent)] text-black'
+                      : 'border-2 border-[var(--text-secondary)] text-transparent hover:border-white'
+                  }`}
+                >
+                  <Check className="w-4 h-4 stroke-[3]" />
+                </button>
+              )}
             </div>
 
-            {/* Spotify-Style "Next in queue" Card */}
+            {/* Next in Queue Card */}
             <div className="p-4 rounded-lg bg-[#242424] space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-bold text-white">Next in queue</span>
@@ -125,39 +160,38 @@ export const RightDrawer: React.FC = () => {
                   Open queue
                 </button>
               </div>
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded bg-[#121212] flex items-center justify-center shrink-0">
-                  <Disc3 className="w-5 h-5 text-[var(--text-secondary)]" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-sm font-medium text-white truncate">Your Queue is Empty</div>
-                  <div className="text-xs text-[var(--text-secondary)] truncate">
-                    Import MP3s or browse Audius &amp; Charts
+              {nextTrack ? (
+                <button
+                  type="button"
+                  onClick={() => void playbackRouter.nextTrack(true)}
+                  className="w-full flex items-center gap-3 text-left group"
+                >
+                  <div className="w-10 h-10 rounded bg-[#121212] flex items-center justify-center shrink-0 overflow-hidden">
+                    {nextArtUrl ? (
+                      <img src={nextArtUrl} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      <Disc3 className="w-5 h-5 text-[var(--text-secondary)]" />
+                    )}
                   </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-white group-hover:underline truncate">
+                      {nextTrack.title}
+                    </div>
+                    <div className="text-xs text-[var(--text-secondary)] truncate">
+                      {nextTrack.artist}
+                    </div>
+                  </div>
+                </button>
+              ) : (
+                <div className="text-xs text-[var(--text-secondary)]">
+                  Queue is empty — import MP3s or add tracks to queue.
                 </div>
-              </div>
+              )}
             </div>
           </>
         )}
 
-        {activeRightTab === 'queue' && (
-          <div className="space-y-3">
-            <div className="text-xs font-bold text-[var(--text-secondary)]">Now playing</div>
-            <div className="p-2.5 rounded-md bg-[#242424] flex items-center gap-3">
-              <div className="w-10 h-10 rounded bg-[#121212] flex items-center justify-center shrink-0">
-                <Disc3 className="w-5 h-5 text-[var(--accent)]" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-sm font-medium text-[var(--accent)] truncate">SonicVault Ready</div>
-                <div className="text-xs text-[var(--text-secondary)] truncate">Ad-Free Player</div>
-              </div>
-            </div>
-            <div className="text-xs font-bold text-[var(--text-secondary)] pt-2">Next up</div>
-            <div className="p-4 rounded-lg bg-[#181818] text-xs text-[var(--text-secondary)]">
-              Drag-and-drop queue ordering and Smart Shuffle arrive in Phase 4.
-            </div>
-          </div>
-        )}
+        {activeRightTab === 'queue' && <QueuePanel />}
 
         {activeRightTab === 'lyrics' && (
           <div className="p-5 rounded-lg bg-[#6c2b47] text-white space-y-3 min-h-[260px]">
@@ -165,7 +199,9 @@ export const RightDrawer: React.FC = () => {
               Synced Lyrics • LRCLIB
             </div>
             <p className="text-lg font-bold leading-snug">
-              Play any track in Phase 6 to view live karaoke-synced lyrics here.
+              {currentTrack
+                ? `Lyrics lookup for "${currentTrack.title}" connects in Phase 6.`
+                : 'Play any track to view live karaoke-synced lyrics here.'}
             </p>
             <p className="text-sm text-white/70">
               Tap any lyric line to seek straight to that moment—even offline when cached.
@@ -173,31 +209,7 @@ export const RightDrawer: React.FC = () => {
           </div>
         )}
 
-        {activeRightTab === 'audio-fx' && (
-          <div className="space-y-4">
-            <div className="p-4 rounded-lg bg-[#242424] space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-white">5-Band Equalizer</span>
-                <span className="text-xs font-bold text-[var(--accent)]">Flat</span>
-              </div>
-              <div className="grid grid-cols-5 gap-2 pt-2">
-                {['60Hz', '230', '910', '3.6k', '14k'].map((band) => (
-                  <div key={band} className="flex flex-col items-center gap-2">
-                    <div className="w-1 h-24 rounded-full bg-[#4d4d4d] flex items-center justify-center">
-                      <div className="w-3 h-3 rounded-full bg-white" />
-                    </div>
-                    <span className="text-[10px] font-mono-tabular text-[var(--text-secondary)]">
-                      {band}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className="p-3.5 rounded-lg bg-[#181818] text-xs text-[var(--text-secondary)]">
-              Crossfade, Slowed + Reverb, Nightcore, A–B Loop, and Sleep Timer wire up in Phase 4.
-            </div>
-          </div>
-        )}
+        {activeRightTab === 'audio-fx' && <AudioFxPanel />}
       </div>
     </aside>
   );

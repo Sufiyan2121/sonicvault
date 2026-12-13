@@ -1,7 +1,7 @@
 import React from 'react';
 import { Disc3, Play } from 'lucide-react';
+import { playbackRouter } from '../../audio/PlaybackRouter';
 import { useLibraryStore } from '../../stores/useLibraryStore';
-import { usePlayerStore } from '../../stores/usePlayerStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { Track } from '../../types/music';
 import type { HomeFilterChip } from '../../types/shell';
@@ -74,7 +74,6 @@ export const HomeView: React.FC = () => {
   const tracksById = useLibraryStore((s) => s.tracksById);
   const trackOrder = useLibraryStore((s) => s.trackOrder);
   const getPlaylistTrackIds = useLibraryStore((s) => s.getPlaylistTrackIds);
-  const setQueueAndSelect = usePlayerStore((s) => s.setQueueAndSelect);
 
   const activeChipConfig = HOME_CHIPS.find((c) => c.id === homeChip) ?? HOME_CHIPS[0];
 
@@ -381,7 +380,7 @@ export const HomeView: React.FC = () => {
                 key={track.id}
                 track={track}
                 onPlay={() =>
-                  setQueueAndSelect(
+                  void playbackRouter.playQueueSelection(
                     recentTracks.map((t) => t.id),
                     track.id
                   )

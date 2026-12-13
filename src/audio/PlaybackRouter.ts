@@ -1,0 +1,645 @@
+import { repos } from '../db/repositories';
+import { useAudioFxStore } from '../stores/useAudioFxStore';
+import { useLibraryStore } from '../stores/useLibraryStore';
+import { usePlaybackTimeStore } from '../stores/usePlaybackTimeStore';
+import { usePlayerStore } from '../stores/usePlayerStore';
+import { useToastStore } from '../stores/useToastStore';
+import type { RepeatMode } from '../types/audio';
+import type { Track } from '../types/music';
+import { AudioContextManager } from './AudioContextManager';
+import { EngineA, type EngineATrackSource } from './EngineA';
+import { EngineB } from './EngineB';
+import {
+  registerMediaSessionHandlers,
+  updateMediaSessionMetadata,
+  updateMediaSessionPlaybackState,
+  updateMediaSessionPosition,
+} from './mediaSession';
+
+export interface NextTrackResolution {
+  trackId: string | null;
+  nextIndex: number;
+  consumedPriority: boolean;
+}
+
+export function computeNextTrackStep(params: {
+  priorityQueueIds: string[];
+  activeQueueIds: string[];
+  currentIndex: number;
+  currentTrackId: string | null;
+  repeatMode: RepeatMode;
+  manualSkip?: boolean;
+}): NextTrackResolution {
+  const {
+    priorityQueueIds,
+    activeQueueIds,
+    currentIndex,
+    currentTrackId,
+    repeatMode,
+    manualSkip = false,
+  } = params;
+
+  if (!manualSkip && repeatMode === 'one' && currentTrackId) {
+    return { trackId: currentTrackId, nextIndex: currentIndex, consumedPriority: false };
+  }
+
+  if (priorityQueueIds.length > 0) {
+    return {
+      trackId: priorityQueueIds[0],
+      nextIndex: currentIndex,
+      consumedPriority: true,
+    };
+  }
+
+  if (activeQueueIds.length === 0) {
+    return { trackId: null, nextIndex: -1, consumedPriority: false };
+  }
+
+  const nextIdx = currentIndex + 1;
+  if (nextIdx < activeQueueIds.length) {
+    return {
+      trackId: activeQueueIds[nextIdx],
+      nextIndex: nextIdx,
+      consumedPriority: false,
+    };
+  }
+
+  if (repeatMode === 'all') {
+    return {
+      trackId: activeQueueIds[0],
+      nextIndex: 0,
+      consumedPriority: false,
+    };
+  }
+
+  return { trackId: null, nextIndex: currentIndex, consumedPriority: false };
+}
+
+export function computePreviousTrackStep(params: {
+  activeQueueIds: string[];
+  currentIndex: number;
+  currentTimeSec: number;
+  repeatMode: RepeatMode;
+}): { restartCurrent: boolean; trackId: string | null; prevIndex: number } {
+  const { activeQueueIds, currentIndex, currentTimeSec, repeatMode } = params;
+
+  if (currentTimeSec > 3) {
+    return {
+      restartCurrent: true,
+      trackId: activeQueueIds[currentIndex] ?? null,
+      prevIndex: currentIndex,
+    };
+  }
+
+  if (activeQueueIds.length === 0) {
+    return { restartCurrent: false, trackId: null, prevIndex: -1 };
+  }
+
+  if (currentIndex > 0) {
+    const prevIdx = currentIndex - 1;
+    return { restartCurrent: false, trackId: activeQueueIds[prevIdx], prevIndex: prevIdx };
+  }
+
+  if (repeatMode === 'all') {
+    const lastIdx = activeQueueIds.length - 1;
+    return { restartCurrent: false, trackId: activeQueueIds[lastIdx], prevIndex: lastIdx };
+  }
+
+  return {
+    restartCurrent: true,
+    trackId: activeQueueIds[0] ?? null,
+    prevIndex: 0,
+  };
+}
+
+class PlaybackRouterController {
+  readonly dsp = new AudioContextManager();
+  private engineA: EngineA;
+  private engineB: EngineB;
+
+  private activeEngine: 'none' | 'engineA' | 'engineB' = 'none';
+  private initialized = false;
+  private lastSessionSaveMs = 0;
+
+  // Listening history tracking for current track session
+  private sessionTrackId: string | null = null;
+  private sessionStartMs = 0;
+  private sessionAccumulatedSec = 0;
+  private lastTickWallMs = 0;
+  private sessionCountedPlay = false;
+
+  // Sleep timer interval
+  private sleepInterval: number | null = null;
+
+  constructor() {
+    this.engineA = new EngineA(this.dsp, {
+      onTimeUpdate: (cur, dur, buf) => this.handleTimeTick(cur, dur, buf),
+      onCanPlay: (dur) => {
+        const cur = usePlaybackTimeStore.getState().currentTimeSec;
+        usePlaybackTimeStore.getState().setPlaybackTime(cur, dur);
+      },
+      onEnded: () => void this.handleTrackEnded(),
+      onCrossfadeRequestNext: () => this.prepareCrossfadeNext(),
+      onCrossfadeCommitted: (nextId) => this.commitCrossfadeTransition(nextId),
+      onBuffering: (buffering) => {
+        const status = usePlayerStore.getState().status;
+        if (buffering && status === 'playing') {
+          usePlayerStore.getState().setStatus('buffering');
+        } else if (!buffering && status === 'buffering') {
+          usePlayerStore.getState().setStatus('playing');
+        }
+      },
+      onError: (msg) => {
+        useToastStore.getState().pushToast(msg, 'warning');
+        void this.nextTrack(false);
+      },
+    });
+
+    this.engineB = new EngineB({
+      onTimeUpdate: (cur, dur) => this.handleTimeTick(cur, dur, 100),
+      onStateChange: (state) => {
+        if (state === 'playing') {
+          usePlayerStore.getState().setStatus('playing');
+          updateMediaSessionPlaybackState('playing');
+        } else if (state === 'paused') {
+          usePlayerStore.getState().setStatus('paused');
+          updateMediaSessionPlaybackState('paused');
+        } else if (state === 'buffering') {
+          usePlayerStore.getState().setStatus('buffering');
+        } else if (state === 'ended') {
+          void this.handleTrackEnded();
+        }
+      },
+      onError: (_code, message) => {
+        useToastStore.getState().pushToast(message, 'warning');
+        window.setTimeout(() => {
+          void this.nextTrack(false);
+        }, 1500);
+      },
+    });
+  }
+
+  init(): void {
+    if (this.initialized) return;
+    this.initialized = true;
+
+    registerMediaSessionHandlers({
+      onPlay: () => void this.resume(),
+      onPause: () => this.pause(),
+      onPrevious: () => void this.previousTrack(),
+      onNext: () => void this.nextTrack(true),
+      onSeekTo: (sec) => this.seekTo(sec),
+      onSeekBy: (delta) =>
+        this.seekTo(usePlaybackTimeStore.getState().currentTimeSec + delta),
+      onStop: () => this.stop(),
+    });
+
+    // Subscribe to Audio FX & Player settings reactively
+    useAudioFxStore.subscribe((fx) => {
+      this.dsp.applyEq(fx.preampDb, fx.bandGainsDb, fx.eqBypassed);
+      this.dsp.applyVibeMode(fx.vibeMode);
+      const preservesPitch = fx.vibeMode === 'normal';
+      this.engineA.setPlaybackRate(fx.playbackRate, preservesPitch);
+      this.engineA.setCrossfadeSec(fx.crossfadeSec);
+      this.syncSleepTimerLoop(fx.sleepTimer.active);
+    });
+
+    usePlayerStore.subscribe((player) => {
+      this.engineA.setVolume(player.volume, player.muted);
+      this.engineB.setVolume(player.volume, player.muted);
+    });
+
+    // Apply initial FX & Volume
+    const fx = useAudioFxStore.getState();
+    this.engineA.setCrossfadeSec(fx.crossfadeSec);
+    this.engineA.setPlaybackRate(fx.playbackRate, fx.vibeMode === 'normal');
+    const pl = usePlayerStore.getState();
+    this.engineA.setVolume(pl.volume, pl.muted);
+  }
+
+  private syncSleepTimerLoop(active: boolean): void {
+    if (active && this.sleepInterval === null) {
+      this.sleepInterval = window.setInterval(() => this.evaluateSleepTimer(), 500);
+    } else if (!active && this.sleepInterval !== null) {
+      window.clearInterval(this.sleepInterval);
+      this.sleepInterval = null;
+      this.dsp.setSleepFadeMultiplier(1);
+    }
+  }
+
+  private evaluateSleepTimer(): void {
+    const fx = useAudioFxStore.getState();
+    if (!fx.sleepTimer.active) {
+      this.dsp.setSleepFadeMultiplier(1);
+      return;
+    }
+
+    if (fx.sleepTimer.mode !== 'duration' || !fx.sleepTimer.endsAtMs) return;
+
+    const remainingMs = fx.sleepTimer.endsAtMs - Date.now();
+    if (remainingMs <= 0) {
+      this.pause();
+      this.dsp.setSleepFadeMultiplier(1);
+      fx.cancelSleepTimer();
+      useToastStore.getState().pushToast('Sleep timer complete — playback paused', 'info');
+      return;
+    }
+
+    if (remainingMs <= 15_000) {
+      this.dsp.setSleepFadeMultiplier(remainingMs / 15_000);
+    } else {
+      this.dsp.setSleepFadeMultiplier(1);
+    }
+  }
+
+  private handleTimeTick(currentSec: number, durationSec: number, bufferedPct: number): void {
+    usePlaybackTimeStore.getState().setPlaybackTime(currentSec, durationSec, bufferedPct);
+
+    const player = usePlayerStore.getState();
+    const fx = useAudioFxStore.getState();
+
+    // Enforce A-B Loop
+    if (
+      player.abLoop.active &&
+      player.abLoop.pointASec !== null &&
+      player.abLoop.pointBSec !== null &&
+      currentSec >= player.abLoop.pointBSec
+    ) {
+      this.seekTo(player.abLoop.pointASec);
+      return;
+    }
+
+    // Track listening duration for stats
+    if (player.status === 'playing' && this.sessionTrackId) {
+      const now = Date.now();
+      if (this.lastTickWallMs > 0) {
+        const delta = Math.min(2, (now - this.lastTickWallMs) / 1000);
+        this.sessionAccumulatedSec += delta;
+      }
+      this.lastTickWallMs = now;
+
+      const threshold = durationSec > 4 ? Math.min(20, durationSec * 0.5) : 2;
+      if (!this.sessionCountedPlay && this.sessionAccumulatedSec >= threshold) {
+        this.sessionCountedPlay = true;
+        void this.recordTrackPlay(this.sessionTrackId);
+      }
+    }
+
+    // Update Media Session position & periodically save playback position
+    updateMediaSessionPosition(currentSec, durationSec, fx.playbackRate);
+    const nowMs = Date.now();
+    if (nowMs - this.lastSessionSaveMs > 5000) {
+      this.lastSessionSaveMs = nowMs;
+      void player.persistSession();
+    }
+  }
+
+  private async recordTrackPlay(trackId: string): Promise<void> {
+    const track = useLibraryStore.getState().tracksById[trackId];
+    if (!track) return;
+    const updated: Track = {
+      ...track,
+      playCount: track.playCount + 1,
+      lastPlayedAt: Date.now(),
+    };
+    await useLibraryStore.getState().upsertTracks([updated]);
+  }
+
+  private async flushListeningSession(): Promise<void> {
+    if (!this.sessionTrackId || this.sessionAccumulatedSec < 5) {
+      this.sessionTrackId = null;
+      this.sessionAccumulatedSec = 0;
+      this.lastTickWallMs = 0;
+      this.sessionCountedPlay = false;
+      return;
+    }
+
+    const track = useLibraryStore.getState().tracksById[this.sessionTrackId];
+    const sourceType = track?.sourceType ?? 'local';
+    await repos.history.add({
+      trackId: this.sessionTrackId,
+      startedAt: this.sessionStartMs,
+      listenedSec: Math.round(this.sessionAccumulatedSec),
+      completed: this.sessionCountedPlay,
+      sourceType,
+    });
+
+    this.sessionTrackId = null;
+    this.sessionAccumulatedSec = 0;
+    this.lastTickWallMs = 0;
+    this.sessionCountedPlay = false;
+  }
+
+  private async resolveEngineASource(track: Track): Promise<EngineATrackSource | null> {
+    if (track.sourceType === 'local' || track.isOfflineReady) {
+      const blobRecord = await repos.blobs.getAudio(track.id);
+      if (blobRecord) {
+        const url = URL.createObjectURL(blobRecord.audioData);
+        return { trackId: track.id, url, isBlobUrl: true, isRemoteStream: false };
+      }
+    }
+
+    if (track.streamUrl) {
+      return {
+        trackId: track.id,
+        url: track.streamUrl,
+        isBlobUrl: false,
+        isRemoteStream: true,
+      };
+    }
+
+    return null;
+  }
+
+  private prepareCrossfadeNext(): EngineATrackSource | null {
+    const player = usePlayerStore.getState();
+    const step = computeNextTrackStep({
+      priorityQueueIds: player.priorityQueueIds,
+      activeQueueIds: player.activeQueueIds,
+      currentIndex: player.currentIndex,
+      currentTrackId: player.currentTrackId,
+      repeatMode: player.repeatMode,
+      manualSkip: false,
+    });
+    if (!step.trackId) return null;
+
+    const nextTrack = useLibraryStore.getState().tracksById[step.trackId];
+    if (!nextTrack || nextTrack.sourceType === 'youtube') return null;
+
+    // Only remote stream URLs can be prepared synchronously for pre-crossfade; local blobs crossfade cleanly via async load fallback if needed
+    if (nextTrack.streamUrl && !nextTrack.isOfflineReady) {
+      return {
+        trackId: nextTrack.id,
+        url: nextTrack.streamUrl,
+        isBlobUrl: false,
+        isRemoteStream: true,
+      };
+    }
+    return null;
+  }
+
+  private commitCrossfadeTransition(nextTrackId: string): void {
+    const player = usePlayerStore.getState();
+    const step = computeNextTrackStep({
+      priorityQueueIds: player.priorityQueueIds,
+      activeQueueIds: player.activeQueueIds,
+      currentIndex: player.currentIndex,
+      currentTrackId: player.currentTrackId,
+      repeatMode: player.repeatMode,
+      manualSkip: false,
+    });
+
+    if (step.consumedPriority) {
+      player.removeFromPriorityQueue(0);
+    }
+    usePlayerStore.setState({
+      currentTrackId: nextTrackId,
+      currentIndex: step.nextIndex,
+      abLoop: { pointASec: null, pointBSec: null, active: false },
+      status: 'playing',
+    });
+
+    const nextTrack = useLibraryStore.getState().tracksById[nextTrackId] ?? null;
+    updateMediaSessionMetadata(nextTrack);
+    void this.flushListeningSession();
+    this.sessionTrackId = nextTrackId;
+    this.sessionStartMs = Date.now();
+    this.lastTickWallMs = Date.now();
+    void player.persistSession();
+  }
+
+  async playTrackById(trackId: string, startPosSec = 0): Promise<void> {
+    this.init();
+    const track = useLibraryStore.getState().tracksById[trackId];
+    if (!track) return;
+
+    await this.flushListeningSession();
+    this.sessionTrackId = track.id;
+    this.sessionStartMs = Date.now();
+    this.sessionAccumulatedSec = 0;
+    this.lastTickWallMs = Date.now();
+    this.sessionCountedPlay = false;
+
+    usePlayerStore.getState().setStatus('loading');
+    usePlaybackTimeStore.getState().setPlaybackTime(startPosSec, track.durationSec, 0);
+
+    if (track.sourceType === 'youtube') {
+      if (this.activeEngine === 'engineA') {
+        this.engineA.pause();
+      }
+      this.activeEngine = 'engineB';
+      updateMediaSessionMetadata(track, track.artworkUrl ?? null);
+      try {
+        await this.engineB.loadAndPlay(track.sourceId, startPosSec);
+        usePlayerStore.getState().setStatus('playing');
+        updateMediaSessionPlaybackState('playing');
+      } catch {
+        usePlayerStore.getState().setStatus('error');
+        useToastStore.getState().pushToast('Failed to load YouTube track', 'error');
+      }
+      return;
+    }
+
+    // Engine A playback (Local, Offline, Audius, Previews)
+    if (this.activeEngine === 'engineB') {
+      this.engineB.pause();
+    }
+
+    const source = await this.resolveEngineASource(track);
+    if (!source) {
+      usePlayerStore.getState().setStatus('error');
+      useToastStore
+        .getState()
+        .pushToast(`Cannot play "${track.title}" offline without cached audio`, 'warning');
+      return;
+    }
+
+    this.dsp.ensureInitialized();
+    const fx = useAudioFxStore.getState();
+    this.dsp.applyEq(fx.preampDb, fx.bandGainsDb, fx.eqBypassed);
+    this.dsp.applyVibeMode(fx.vibeMode);
+    this.dsp.setMasterVolume(
+      usePlayerStore.getState().volume,
+      usePlayerStore.getState().muted
+    );
+
+    this.activeEngine = 'engineA';
+    updateMediaSessionMetadata(track, track.artworkUrl ?? null);
+
+    try {
+      await this.engineA.loadAndPlay(source, startPosSec);
+      usePlayerStore.getState().setStatus('playing');
+      updateMediaSessionPlaybackState('playing');
+    } catch {
+      usePlayerStore.getState().setStatus('error');
+      useToastStore.getState().pushToast(`Unable to play "${track.title}"`, 'error');
+    }
+  }
+
+  async playQueueSelection(queueIds: string[], startTrackId: string): Promise<void> {
+    usePlayerStore.getState().setQueueAndSelect(queueIds, startTrackId);
+    await this.playTrackById(startTrackId, 0);
+  }
+
+  async togglePlayPause(): Promise<void> {
+    const player = usePlayerStore.getState();
+    if (player.status === 'playing' || player.status === 'buffering') {
+      this.pause();
+      return;
+    }
+
+    if (this.activeEngine === 'none' && player.currentTrackId) {
+      const pos = usePlaybackTimeStore.getState().currentTimeSec;
+      await this.playTrackById(player.currentTrackId, pos);
+      return;
+    }
+
+    await this.resume();
+  }
+
+  async resume(): Promise<void> {
+    const player = usePlayerStore.getState();
+    if (!player.currentTrackId) return;
+
+    if (this.activeEngine === 'none') {
+      await this.playTrackById(
+        player.currentTrackId,
+        usePlaybackTimeStore.getState().currentTimeSec
+      );
+      return;
+    }
+
+    this.lastTickWallMs = Date.now();
+    if (this.activeEngine === 'engineB') {
+      this.engineB.play();
+    } else {
+      await this.engineA.resume();
+    }
+    player.setStatus('playing');
+    updateMediaSessionPlaybackState('playing');
+  }
+
+  pause(): void {
+    if (this.activeEngine === 'engineB') {
+      this.engineB.pause();
+    } else if (this.activeEngine === 'engineA') {
+      this.engineA.pause();
+    }
+    this.lastTickWallMs = 0;
+    usePlayerStore.getState().setStatus('paused');
+    updateMediaSessionPlaybackState('paused');
+    void usePlayerStore.getState().persistSession();
+  }
+
+  stop(): void {
+    this.engineA.stopAll();
+    this.engineB.stop();
+    this.activeEngine = 'none';
+    usePlayerStore.getState().setStatus('idle');
+    updateMediaSessionPlaybackState('none');
+    void this.flushListeningSession();
+  }
+
+  seekTo(sec: number): void {
+    const duration = usePlaybackTimeStore.getState().durationSec;
+    const clamped = duration > 0 ? Math.max(0, Math.min(duration, sec)) : Math.max(0, sec);
+    usePlaybackTimeStore.getState().setPlaybackTime(clamped);
+
+    if (this.activeEngine === 'engineB') {
+      this.engineB.seek(clamped);
+    } else if (this.activeEngine === 'engineA') {
+      this.engineA.seek(clamped);
+    }
+    void usePlayerStore.getState().persistSession();
+  }
+
+  replay(): void {
+    this.seekTo(0);
+    if (usePlayerStore.getState().status !== 'playing') {
+      void this.resume();
+    }
+  }
+
+  private async handleTrackEnded(): Promise<void> {
+    const fx = useAudioFxStore.getState();
+    if (fx.sleepTimer.active && fx.sleepTimer.mode === 'end_of_track') {
+      this.pause();
+      fx.cancelSleepTimer();
+      useToastStore.getState().pushToast('End-of-track sleep timer complete', 'info');
+      return;
+    }
+    await this.nextTrack(false);
+  }
+
+  async nextTrack(manualSkip = true): Promise<void> {
+    const player = usePlayerStore.getState();
+    const step = computeNextTrackStep({
+      priorityQueueIds: player.priorityQueueIds,
+      activeQueueIds: player.activeQueueIds,
+      currentIndex: player.currentIndex,
+      currentTrackId: player.currentTrackId,
+      repeatMode: player.repeatMode,
+      manualSkip,
+    });
+
+    if (!step.trackId) {
+      this.pause();
+      this.seekTo(0);
+      return;
+    }
+
+    if (step.consumedPriority) {
+      player.removeFromPriorityQueue(0);
+    }
+
+    usePlayerStore.setState({
+      currentTrackId: step.trackId,
+      currentIndex: step.nextIndex,
+      abLoop: { pointASec: null, pointBSec: null, active: false },
+    });
+    void player.persistSession();
+
+    if (step.trackId === player.currentTrackId && !manualSkip) {
+      this.replay();
+      return;
+    }
+
+    await this.playTrackById(step.trackId, 0);
+  }
+
+  async previousTrack(): Promise<void> {
+    const player = usePlayerStore.getState();
+    const curTime = usePlaybackTimeStore.getState().currentTimeSec;
+    const step = computePreviousTrackStep({
+      activeQueueIds: player.activeQueueIds,
+      currentIndex: player.currentIndex,
+      currentTimeSec: curTime,
+      repeatMode: player.repeatMode,
+    });
+
+    if (!step.trackId) return;
+
+    if (step.restartCurrent) {
+      this.replay();
+      return;
+    }
+
+    usePlayerStore.setState({
+      currentTrackId: step.trackId,
+      currentIndex: step.prevIndex,
+      abLoop: { pointASec: null, pointBSec: null, active: false },
+    });
+    void player.persistSession();
+    await this.playTrackById(step.trackId, 0);
+  }
+
+  getActiveEngine(): 'none' | 'engineA' | 'engineB' {
+    return this.activeEngine;
+  }
+
+  isDspAvailableForCurrent(): boolean {
+    return this.activeEngine !== 'engineB' && this.engineA.isDspActive();
+  }
+}
+
+export const playbackRouter = new PlaybackRouterController();

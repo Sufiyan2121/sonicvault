@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Compass, Disc3, Play, Search, Sparkles, X } from 'lucide-react';
+import { playbackRouter } from '../../audio/PlaybackRouter';
 import { useLibraryStore } from '../../stores/useLibraryStore';
-import { usePlayerStore } from '../../stores/usePlayerStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { Track } from '../../types/music';
 import { MobileHeader } from '../layout/MobileHeader';
@@ -37,7 +37,6 @@ export const SearchView: React.FC = () => {
   const tracksById = useLibraryStore((s) => s.tracksById);
   const trackOrder = useLibraryStore((s) => s.trackOrder);
   const playlists = useLibraryStore((s) => s.playlists);
-  const setQueueAndSelect = usePlayerStore((s) => s.setQueueAndSelect);
 
   const [query, setQuery] = useState('');
   const [activeTab, setActiveTab] = useState<(typeof SOURCE_TABS)[number]>('All');
@@ -143,7 +142,7 @@ export const SearchView: React.FC = () => {
                 <section className="grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-5">
                   <div
                     onClick={() =>
-                      setQueueAndSelect(
+                      void playbackRouter.playQueueSelection(
                         matchingTracks.map((t) => t.id),
                         topTrack.id
                       )

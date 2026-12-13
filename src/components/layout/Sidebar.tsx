@@ -10,6 +10,7 @@ import {
   Plus,
   Search,
 } from 'lucide-react';
+import { playbackRouter } from '../../audio/PlaybackRouter';
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { LibraryFilterChip } from '../../types/shell';
@@ -35,7 +36,6 @@ export const Sidebar: React.FC = () => {
     toggleSidebarCollapsed,
     setLibraryFilter,
     setLibrarySearch,
-    togglePreviewPlaying,
   } = useUiStore();
 
   const dbPlaylists = useLibraryStore((s) => s.playlists);
@@ -273,7 +273,10 @@ export const Sidebar: React.FC = () => {
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    togglePreviewPlaying();
+                    const ids = getPlaylistTrackIds(pl.id);
+                    if (ids.length > 0) {
+                      void playbackRouter.playQueueSelection(ids, ids[0]);
+                    }
                   }}
                   aria-label={`Play ${pl.name}`}
                   className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity"

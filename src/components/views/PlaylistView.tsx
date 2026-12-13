@@ -1,5 +1,6 @@
 import React from 'react';
 import { ChevronLeft, MoreHorizontal, Play, Shuffle } from 'lucide-react';
+import { playbackRouter } from '../../audio/PlaybackRouter';
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { usePlayerStore } from '../../stores/usePlayerStore';
 import { useUiStore } from '../../stores/useUiStore';
@@ -14,7 +15,6 @@ export const PlaylistView: React.FC = () => {
   const playlists = useLibraryStore((s) => s.playlists);
   const tracksById = useLibraryStore((s) => s.tracksById);
   const getPlaylistTrackIds = useLibraryStore((s) => s.getPlaylistTrackIds);
-  const setQueueAndSelect = usePlayerStore((s) => s.setQueueAndSelect);
   const toggleShuffle = usePlayerStore((s) => s.toggleShuffle);
 
   const current =
@@ -33,7 +33,7 @@ export const PlaylistView: React.FC = () => {
 
   const handlePlayAll = () => {
     if (trackIds.length > 0) {
-      setQueueAndSelect(trackIds, trackIds[0]);
+      void playbackRouter.playQueueSelection(trackIds, trackIds[0]);
     }
   };
 

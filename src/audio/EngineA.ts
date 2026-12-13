@@ -1,0 +1,357 @@
+import { AudioContextManager, computeEqualPowerGains } from './AudioContextManager';
+
+export interface EngineATrackSource {
+  trackId: string;
+  url: string;
+  isBlobUrl: boolean;
+  isRemoteStream: boolean;
+}
+
+export interface EngineACallbacks {
+  onTimeUpdate: (currentSec: number, durationSec: number, bufferedPct: number) => void;
+  onCanPlay: (durationSec: number) => void;
+  onEnded: () => void;
+  onCrossfadeRequestNext: () => EngineATrackSource | null;
+  onCrossfadeCommitted: (nextTrackId: string) => void;
+  onBuffering: (buffering: boolean) => void;
+  onError: (message: string) => void;
+}
+
+export class EngineA {
+  private decks: [HTMLAudioElement, HTMLAudioElement];
+  private deckObjectUrls: [string | null, string | null] = [null, null];
+  private activeDeck: 0 | 1 = 0;
+
+  private fallbackAudio: HTMLAudioElement;
+  private fallbackObjectUrl: string | null = null;
+  private usingFallback = false;
+
+  private crossfadeSec = 0;
+  private crossfading = false;
+  private crossfadeRaf: number | null = null;
+  private crossfadeTargetTrackId: string | null = null;
+
+  private playbackRate = 1;
+  private preservesPitch = true;
+  private volume = 0.82;
+  private muted = false;
+
+  private dsp: AudioContextManager;
+  private callbacks: EngineACallbacks;
+
+  constructor(dsp: AudioContextManager, callbacks: EngineACallbacks) {
+    this.dsp = dsp;
+    this.callbacks = callbacks;
+
+    this.decks = [this.createDeckElement(0), this.createDeckElement(1)];
+    this.fallbackAudio = this.createFallbackElement();
+  }
+
+  private createDeckElement(deckIndex: 0 | 1): HTMLAudioElement {
+    const el = new Audio();
+    el.preload = 'auto';
+    el.crossOrigin = 'anonymous';
+
+    el.addEventListener('timeupdate', () => {
+      if (this.usingFallback || this.activeDeck !== deckIndex) return;
+      const dur = Number.isFinite(el.duration) ? el.duration : 0;
+      const bufferedPct = this.computeBufferedPct(el, dur);
+      this.callbacks.onTimeUpdate(el.currentTime, dur, bufferedPct);
+      this.maybeTriggerCrossfade(el.currentTime, dur);
+    });
+
+    el.addEventListener('loadedmetadata', () => {
+      if (this.usingFallback || this.activeDeck !== deckIndex) return;
+      const dur = Number.isFinite(el.duration) ? el.duration : 0;
+      this.callbacks.onCanPlay(dur);
+    });
+
+    el.addEventListener('waiting', () => {
+      if (!this.usingFallback && this.activeDeck === deckIndex) {
+        this.callbacks.onBuffering(true);
+      }
+    });
+
+    el.addEventListener('playing', () => {
+      if (!this.usingFallback && this.activeDeck === deckIndex) {
+        this.callbacks.onBuffering(false);
+      }
+    });
+
+    el.addEventListener('ended', () => {
+      if (this.usingFallback || this.activeDeck !== deckIndex || this.crossfading) return;
+      this.callbacks.onEnded();
+    });
+
+    return el;
+  }
+
+  private createFallbackElement(): HTMLAudioElement {
+    const el = new Audio();
+    el.preload = 'auto';
+
+    el.addEventListener('timeupdate', () => {
+      if (!this.usingFallback) return;
+      const dur = Number.isFinite(el.duration) ? el.duration : 0;
+      this.callbacks.onTimeUpdate(el.currentTime, dur, this.computeBufferedPct(el, dur));
+    });
+
+    el.addEventListener('loadedmetadata', () => {
+      if (!this.usingFallback) return;
+      const dur = Number.isFinite(el.duration) ? el.duration : 0;
+      this.callbacks.onCanPlay(dur);
+    });
+
+    el.addEventListener('ended', () => {
+      if (this.usingFallback) this.callbacks.onEnded();
+    });
+
+    el.addEventListener('error', () => {
+      if (this.usingFallback) {
+        this.callbacks.onError('Unable to play audio stream or file');
+      }
+    });
+
+    return el;
+  }
+
+  private computeBufferedPct(el: HTMLAudioElement, duration: number): number {
+    if (duration <= 0 || el.buffered.length === 0) return 0;
+    const end = el.buffered.end(el.buffered.length - 1);
+    return Math.min(100, Math.round((end / duration) * 100));
+  }
+
+  private revokeDeckUrl(deckIndex: 0 | 1): void {
+    const old = this.deckObjectUrls[deckIndex];
+    if (old) {
+      URL.revokeObjectURL(old);
+      this.deckObjectUrls[deckIndex] = null;
+    }
+  }
+
+  private revokeFallbackUrl(): void {
+    if (this.fallbackObjectUrl) {
+      URL.revokeObjectURL(this.fallbackObjectUrl);
+      this.fallbackObjectUrl = null;
+    }
+  }
+
+  private cancelCrossfade(): void {
+    if (this.crossfadeRaf !== null) {
+      cancelAnimationFrame(this.crossfadeRaf);
+      this.crossfadeRaf = null;
+    }
+    this.crossfading = false;
+    this.crossfadeTargetTrackId = null;
+  }
+
+  setCrossfadeSec(sec: number): void {
+    this.crossfadeSec = Math.max(0, Math.min(12, sec));
+  }
+
+  setPlaybackRate(rate: number, preservesPitch: boolean): void {
+    this.playbackRate = rate;
+    this.preservesPitch = preservesPitch;
+    for (const el of [...this.decks, this.fallbackAudio]) {
+      el.playbackRate = rate;
+      (el as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = preservesPitch;
+    }
+  }
+
+  setVolume(volume: number, muted: boolean): void {
+    this.volume = volume;
+    this.muted = muted;
+    this.dsp.setMasterVolume(volume, muted);
+    this.fallbackAudio.volume = muted ? 0 : volume;
+  }
+
+  async loadAndPlay(source: EngineATrackSource, startPosSec = 0): Promise<void> {
+    this.cancelCrossfade();
+    this.stopFallback();
+
+    const deckIdx = this.activeDeck;
+    const otherIdx: 0 | 1 = deckIdx === 0 ? 1 : 0;
+
+    // Reset inactive deck cleanly
+    this.decks[otherIdx].pause();
+    this.decks[otherIdx].removeAttribute('src');
+    this.revokeDeckUrl(otherIdx);
+
+    const el = this.decks[deckIdx];
+    el.pause();
+    this.revokeDeckUrl(deckIdx);
+
+    const connected = this.dsp.connectAudioElement(el, deckIdx);
+    this.dsp.setDeckGain(deckIdx, 1);
+    this.dsp.setDeckGain(otherIdx, 0);
+
+    if (source.isBlobUrl) {
+      this.deckObjectUrls[deckIdx] = source.url;
+    }
+
+    if (connected) {
+      this.usingFallback = false;
+      el.crossOrigin = source.isRemoteStream ? 'anonymous' : null;
+      el.src = source.url;
+      el.playbackRate = this.playbackRate;
+      (el as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = this.preservesPitch;
+
+      if (startPosSec > 0) {
+        el.currentTime = startPosSec;
+      }
+
+      try {
+        await el.play();
+        return;
+      } catch (err) {
+        // Retry without Web Audio CORS requirement for third-party remote streams
+        if (source.isRemoteStream) {
+          el.pause();
+          el.removeAttribute('src');
+          await this.playViaFallback(source, startPosSec);
+          return;
+        }
+        throw err;
+      }
+    }
+
+    await this.playViaFallback(source, startPosSec);
+  }
+
+  private async playViaFallback(source: EngineATrackSource, startPosSec: number): Promise<void> {
+    this.usingFallback = true;
+    this.revokeFallbackUrl();
+    if (source.isBlobUrl) {
+      this.fallbackObjectUrl = source.url;
+    }
+    this.fallbackAudio.src = source.url;
+    this.fallbackAudio.volume = this.muted ? 0 : this.volume;
+    this.fallbackAudio.playbackRate = this.playbackRate;
+    (this.fallbackAudio as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch =
+      this.preservesPitch;
+    if (startPosSec > 0) {
+      this.fallbackAudio.currentTime = startPosSec;
+    }
+    await this.fallbackAudio.play();
+  }
+
+  private stopFallback(): void {
+    this.fallbackAudio.pause();
+    this.fallbackAudio.removeAttribute('src');
+    this.revokeFallbackUrl();
+    this.usingFallback = false;
+  }
+
+  private maybeTriggerCrossfade(currentSec: number, durationSec: number): void {
+    if (
+      this.crossfading ||
+      this.usingFallback ||
+      this.crossfadeSec <= 0 ||
+      durationSec < this.crossfadeSec * 2.5
+    ) {
+      return;
+    }
+
+    const remaining = durationSec - currentSec;
+    if (remaining > this.crossfadeSec || remaining <= 0.25) return;
+
+    const nextSource = this.callbacks.onCrossfadeRequestNext();
+    if (!nextSource) return;
+
+    this.startCrossfade(nextSource, remaining);
+  }
+
+  private startCrossfade(nextSource: EngineATrackSource, fadeDurationSec: number): void {
+    const outDeck = this.activeDeck;
+    const inDeck: 0 | 1 = outDeck === 0 ? 1 : 0;
+    const inEl = this.decks[inDeck];
+
+    this.crossfading = true;
+    this.crossfadeTargetTrackId = nextSource.trackId;
+
+    this.revokeDeckUrl(inDeck);
+    if (nextSource.isBlobUrl) {
+      this.deckObjectUrls[inDeck] = nextSource.url;
+    }
+
+    this.dsp.connectAudioElement(inEl, inDeck);
+    this.dsp.setDeckGain(inDeck, 0);
+
+    inEl.crossOrigin = nextSource.isRemoteStream ? 'anonymous' : null;
+    inEl.src = nextSource.url;
+    inEl.playbackRate = this.playbackRate;
+    (inEl as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = this.preservesPitch;
+
+    const startTime = performance.now();
+    const fadeMs = Math.max(400, fadeDurationSec * 1000);
+
+    void inEl
+      .play()
+      .then(() => {
+        const step = (now: number) => {
+          if (!this.crossfading) return;
+          const progress = Math.min(1, (now - startTime) / fadeMs);
+          const { outgoing, incoming } = computeEqualPowerGains(progress);
+          this.dsp.setDeckGain(outDeck, outgoing);
+          this.dsp.setDeckGain(inDeck, incoming);
+
+          if (progress < 1) {
+            this.crossfadeRaf = requestAnimationFrame(step);
+          } else {
+            this.decks[outDeck].pause();
+            this.decks[outDeck].removeAttribute('src');
+            this.revokeDeckUrl(outDeck);
+            this.activeDeck = inDeck;
+            const committedId = this.crossfadeTargetTrackId;
+            this.crossfading = false;
+            this.crossfadeTargetTrackId = null;
+            this.crossfadeRaf = null;
+            if (committedId) {
+              this.callbacks.onCrossfadeCommitted(committedId);
+            }
+          }
+        };
+        this.crossfadeRaf = requestAnimationFrame(step);
+      })
+      .catch(() => {
+        this.cancelCrossfade();
+      });
+  }
+
+  async resume(): Promise<void> {
+    this.dsp.ensureInitialized();
+    const el = this.usingFallback ? this.fallbackAudio : this.decks[this.activeDeck];
+    await el.play();
+  }
+
+  pause(): void {
+    this.cancelCrossfade();
+    if (this.usingFallback) {
+      this.fallbackAudio.pause();
+    } else {
+      this.decks[this.activeDeck].pause();
+    }
+  }
+
+  stopAll(): void {
+    this.cancelCrossfade();
+    this.decks[0].pause();
+    this.decks[1].pause();
+    this.decks[0].removeAttribute('src');
+    this.decks[1].removeAttribute('src');
+    this.revokeDeckUrl(0);
+    this.revokeDeckUrl(1);
+    this.stopFallback();
+  }
+
+  seek(sec: number): void {
+    const el = this.usingFallback ? this.fallbackAudio : this.decks[this.activeDeck];
+    if (Number.isFinite(el.duration) && el.duration > 0) {
+      el.currentTime = Math.max(0, Math.min(el.duration, sec));
+    }
+  }
+
+  isDspActive(): boolean {
+    return !this.usingFallback;
+  }
+}

@@ -8,7 +8,9 @@ import { MobileMiniPlayer } from './MobileMiniPlayer';
 import { MobileNav } from './MobileNav';
 import { MobileProfileDrawer } from './MobileProfileDrawer';
 import { FullScreenPreviewModal } from './FullScreenPreviewModal';
+import { ToastContainer } from './ToastContainer';
 import { DropzoneOverlay } from '../library/DropzoneOverlay';
+import { YouTubeDock } from '../player/YouTubeDock';
 import { HomeView } from '../views/HomeView';
 import { SearchView } from '../views/SearchView';
 import { MobileLibraryView } from '../views/MobileLibraryView';
@@ -76,6 +78,10 @@ export const AppShell: React.FC = () => {
 
       {/* Global Drag & Drop Audio Import Overlay */}
       <DropzoneOverlay />
+
+      {/* YouTube IFrame Bridge Host & Toast Notifications */}
+      <YouTubeDock />
+      <ToastContainer />
     </div>
   );
 };

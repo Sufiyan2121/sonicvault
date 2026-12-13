@@ -12,6 +12,7 @@ import {
   Trash2,
   UploadCloud,
 } from 'lucide-react';
+import { playbackRouter } from '../../audio/PlaybackRouter';
 import { formatBytes } from '../../db/storageQuota';
 import { useImportStore } from '../../stores/useImportStore';
 import { useLibraryStore } from '../../stores/useLibraryStore';
@@ -41,7 +42,6 @@ export const VaultView: React.FC = () => {
   const createPlaylist = useLibraryStore((s) => s.createPlaylist);
   const addTrackToPlaylist = useLibraryStore((s) => s.addTrackToPlaylist);
 
-  const setQueueAndSelect = usePlayerStore((s) => s.setQueueAndSelect);
   const toggleShuffle = usePlayerStore((s) => s.toggleShuffle);
   const quota = useSettingsStore((s) => s.quota);
   const enablePersistentStorage = useSettingsStore((s) => s.enablePersistentStorage);
@@ -122,7 +122,7 @@ export const VaultView: React.FC = () => {
 
   const handlePlayVault = () => {
     if (offlineTracks.length === 0) return;
-    setQueueAndSelect(
+    void playbackRouter.playQueueSelection(
       offlineTracks.map((t) => t.id),
       offlineTracks[0].id
     );

@@ -1,8 +1,10 @@
 import React, { useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Check, Clock, Disc3, Pencil, Play, Trash2 } from 'lucide-react';
+import { Check, Clock, Disc3, ListPlus, Pencil, Play, Trash2 } from 'lucide-react';
+import { playbackRouter } from '../../audio/PlaybackRouter';
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { usePlayerStore } from '../../stores/usePlayerStore';
+import { useToastStore } from '../../stores/useToastStore';
 import type { Track } from '../../types/music';
 import { useTrackArtworkUrl } from '../../utils/artworkCache';
 import { formatDuration } from '../../utils/formatTime';
@@ -31,6 +33,7 @@ const TrackRow: React.FC<TrackRowProps> = ({
   onToggleSelect,
 }) => {
   const toggleLikeTrack = useLibraryStore((s) => s.toggleLikeTrack);
+  const addToQueue = usePlayerStore((s) => s.addToQueue);
   const artUrl = useTrackArtworkUrl(track.id, track.artworkUrl);
 
   return (
@@ -151,6 +154,19 @@ const TrackRow: React.FC<TrackRowProps> = ({
           </span>
         </button>
 
+        <button
+          type="button"
+          onClick={() => {
+            addToQueue(track.id);
+            useToastStore.getState().pushToast(`Added "${track.title}" to queue`, 'info', 2200);
+          }}
+          title="Add to queue"
+          aria-label={`Add ${track.title} to queue`}
+          className="sm:opacity-0 sm:group-hover:opacity-100 p-1.5 text-[var(--text-secondary)] hover:text-white transition-opacity"
+        >
+          <ListPlus className="w-3.5 h-3.5" />
+        </button>
+
         {onEdit && track.sourceType === 'local' && (
           <button
             type="button"
@@ -196,7 +212,6 @@ export const VirtualizedTrackTable: React.FC<VirtualizedTrackTableProps> = ({
 }) => {
   const parentRef = useRef<HTMLDivElement>(null);
   const currentTrackId = usePlayerStore((s) => s.currentTrackId);
-  const setQueueAndSelect = usePlayerStore((s) => s.setQueueAndSelect);
   const selectedTrackIds = useLibraryStore((s) => s.selectedTrackIds);
   const toggleTrackSelection = useLibraryStore((s) => s.toggleTrackSelection);
 
@@ -252,7 +267,7 @@ export const VirtualizedTrackTable: React.FC<VirtualizedTrackTableProps> = ({
                   isCurrent={currentTrackId === track.id}
                   isSelected={selectedTrackIds.includes(track.id)}
                   selectable={selectable}
-                  onPlay={() => setQueueAndSelect(allIds, track.id)}
+                  onPlay={() => void playbackRouter.playQueueSelection(allIds, track.id)}
                   onEdit={onEditTrack}
                   onDelete={onDeleteTrack}
                   onToggleSelect={toggleTrackSelection}
