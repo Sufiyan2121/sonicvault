@@ -102,7 +102,7 @@ export async function checkConverterHealth(
   }
 
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 12_000);
+  const timer = window.setTimeout(() => controller.abort(), 65_000);
 
   try {
     const res = await fetch(`${baseUrl}/api/converter/health`, {
@@ -111,17 +111,22 @@ export async function checkConverterHealth(
     const data = (await res.json()) as {
       ok?: boolean;
       ytdlpVersion?: string | null;
+      ytdlpError?: string | null;
       ffmpegAvailable?: boolean;
+      ffmpegError?: string | null;
     };
 
     if (!res.ok || !data.ok) {
+      const detail = data.ytdlpError || data.ffmpegError;
       return {
         configured: true,
         online: false,
         baseUrl,
         ytdlpVersion: data.ytdlpVersion ?? null,
         ffmpegAvailable: Boolean(data.ffmpegAvailable),
-        message: 'Converter server responded, but yt-dlp or ffmpeg is unavailable.',
+        message: detail
+          ? `Converter server error: ${detail}`
+          : 'Converter server responded, but yt-dlp or ffmpeg is unavailable.',
       };
     }
 

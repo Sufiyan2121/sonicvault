@@ -75,24 +75,28 @@ export async function getBinaryHealth({ ytdlpBin = 'yt-dlp', ffmpegBin = 'ffmpeg
     ok: false,
     ytdlpAvailable: false,
     ytdlpVersion: null,
+    ytdlpError: null,
     ffmpegAvailable: false,
     ffmpegVersion: null,
+    ffmpegError: null,
   };
 
   try {
-    const { stdout } = await runCapture(ytdlpBin, ['--version'], 8000);
+    const { stdout } = await runCapture(ytdlpBin, ['--version'], 20_000);
     result.ytdlpAvailable = true;
     result.ytdlpVersion = stdout.trim() || 'installed';
-  } catch {
+  } catch (err) {
     result.ytdlpAvailable = false;
+    result.ytdlpError = err instanceof Error ? err.message : String(err);
   }
 
   try {
-    const { stdout } = await runCapture(ffmpegBin, ['-version'], 8000);
+    const { stdout } = await runCapture(ffmpegBin, ['-version'], 20_000);
     result.ffmpegAvailable = true;
     result.ffmpegVersion = stdout.split('\n')[0]?.trim() || 'installed';
-  } catch {
+  } catch (err) {
     result.ffmpegAvailable = false;
+    result.ffmpegError = err instanceof Error ? err.message : String(err);
   }
 
   result.ok = result.ytdlpAvailable && result.ffmpegAvailable;
