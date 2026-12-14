@@ -20,8 +20,10 @@ export const SourceBadge: React.FC<SourceBadgeProps> = ({ track }) => {
     label = 'PREVIEW 30s';
     style = 'bg-[#242424] text-sky-300';
   } else if (track.sourceType === 'youtube') {
-    label = 'YOUTUBE';
-    style = 'bg-rose-500/20 text-rose-300';
+    label = track.isOfflineReady ? 'MP3 OFFLINE' : 'YOUTUBE';
+    style = track.isOfflineReady
+      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+      : 'bg-rose-500/20 text-rose-300';
   } else if (track.sourceType === 'archive') {
     label = track.isOfflineReady ? 'OFFLINE' : 'OPEN CC';
     style = track.isOfflineReady

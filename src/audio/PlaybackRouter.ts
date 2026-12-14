@@ -392,7 +392,9 @@ class PlaybackRouterController {
     if (!step.trackId) return null;
 
     const nextTrack = useLibraryStore.getState().tracksById[step.trackId];
-    if (!nextTrack || nextTrack.sourceType === 'youtube') return null;
+    if (!nextTrack || (nextTrack.sourceType === 'youtube' && !nextTrack.isOfflineReady)) {
+      return null;
+    }
 
     // Only remote stream URLs can be prepared synchronously for pre-crossfade; local blobs crossfade cleanly via async load fallback if needed
     if (nextTrack.streamUrl && !nextTrack.isOfflineReady) {
@@ -451,7 +453,7 @@ class PlaybackRouterController {
     usePlayerStore.getState().setStatus('loading');
     usePlaybackTimeStore.getState().setPlaybackTime(startPosSec, track.durationSec, 0);
 
-    if (track.sourceType === 'youtube') {
+    if (track.sourceType === 'youtube' && !track.isOfflineReady) {
       this.dsp.setActivePlayback(false);
       if (this.activeEngine === 'engineA') {
         this.engineA.pause();

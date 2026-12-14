@@ -11,6 +11,7 @@ import {
   Shuffle,
   Trash2,
   UploadCloud,
+  Youtube,
 } from 'lucide-react';
 import { playbackRouter } from '../../audio/PlaybackRouter';
 import { formatBytes } from '../../db/storageQuota';
@@ -22,6 +23,7 @@ import type { Track } from '../../types/music';
 import { LOSSLESS_FORMATS } from '../../utils/fileHash';
 import { SonicArtwork } from '../common/SonicArtwork';
 import { MobileHeader } from '../layout/MobileHeader';
+import { AddYoutubeModal } from '../library/AddYoutubeModal';
 import { MetadataEditorModal } from '../library/MetadataEditorModal';
 import { VirtualizedTrackTable } from '../library/VirtualizedTrackTable';
 
@@ -51,6 +53,7 @@ export const VaultView: React.FC = () => {
   const [search, setSearch] = useState('');
   const [selectMode, setSelectMode] = useState(false);
   const [editingTrack, setEditingTrack] = useState<Track | null>(null);
+  const [ytModalOpen, setYtModalOpen] = useState(false);
 
   const allOfflineTracks = useMemo(
     () =>
@@ -221,6 +224,15 @@ export const VaultView: React.FC = () => {
             >
               <FolderPlus className="w-4 h-4" />
               <span>Import Folder</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setYtModalOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-xs font-bold text-rose-200 transition-colors"
+            >
+              <Youtube className="w-4 h-4 text-rose-400" />
+              <span>YouTube to MP3</span>
             </button>
           </div>
         </div>
@@ -398,6 +410,7 @@ export const VaultView: React.FC = () => {
       </div>
 
       <MetadataEditorModal track={editingTrack} onClose={() => setEditingTrack(null)} />
+      <AddYoutubeModal open={ytModalOpen} onClose={() => setYtModalOpen(false)} />
     </div>
   );
 };

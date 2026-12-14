@@ -79,6 +79,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   defaultVolume: 0.82,
   playbackRate: 1,
   youtubeApiKey: '',
+  converterApiUrl: '',
   activeEqPresetId: 'eq-flat',
   eqBypassed: false,
   smartShuffleEnabled: false,

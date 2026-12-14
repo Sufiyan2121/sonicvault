@@ -20,6 +20,7 @@ import {
   removeOfflineTrackCopy,
 } from '../../services/offlineDownloadService';
 import { copyYouTubeTrackLink, getYouTubeWatchUrl } from '../../services/youtubeService';
+import { useConverterStore } from '../../stores/useConverterStore';
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { usePlayerStore } from '../../stores/usePlayerStore';
 import { useToastStore } from '../../stores/useToastStore';
@@ -165,6 +166,22 @@ export const TrackContextMenu: React.FC<TrackContextMenuProps> = ({
 
         {track.sourceType === 'youtube' && (
           <>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                if (track.isOfflineReady) {
+                  void removeOfflineTrackCopy(track);
+                } else {
+                  void useConverterStore.getState().startConversion(track.sourceId);
+                }
+                onClose();
+              }}
+              className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-white/10 text-left"
+            >
+              <Download className="w-4 h-4 text-[var(--accent)]" />
+              <span>{track.isOfflineReady ? 'Remove Offline MP3' : 'Convert & Save MP3'}</span>
+            </button>
             <button
               type="button"
               role="menuitem"

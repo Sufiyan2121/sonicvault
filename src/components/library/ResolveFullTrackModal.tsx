@@ -19,6 +19,7 @@ import {
   createYouTubeTrackFromUrl,
   searchYouTubeWithKey,
 } from '../../services/youtubeService';
+import { useConverterStore } from '../../stores/useConverterStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import type { Track } from '../../types/music';
 import { buildCleanSongQuery } from '../../utils/trackMatching';
@@ -291,6 +292,15 @@ export const ResolveFullTrackModal: React.FC<ResolveFullTrackModalProps> = ({
                       </div>
                     </button>
                     <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void useConverterStore.getState().startConversion(m.sourceId)}
+                        title="Convert & Save MP3 Offline"
+                        aria-label={`Convert ${m.title} to MP3`}
+                        className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-[var(--accent)]"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                      </button>
                       <button
                         type="button"
                         onClick={() => void copyYouTubeTrackLink(m)}

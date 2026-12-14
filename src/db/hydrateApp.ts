@@ -22,7 +22,9 @@ export function hydrateApp(): Promise<void> {
       repos.session.get(),
     ]);
 
-    const resolvedSettings = settings ?? DEFAULT_APP_SETTINGS;
+    const resolvedSettings = settings
+      ? { ...DEFAULT_APP_SETTINGS, ...settings }
+      : DEFAULT_APP_SETTINGS;
 
     await useSettingsStore.getState().hydrateSettings(resolvedSettings);
     useAudioFxStore.getState().hydrateAudioFx(presets, resolvedSettings);

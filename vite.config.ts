@@ -6,6 +6,12 @@ import { VitePWA } from 'vite-plugin-pwa';
 export default defineConfig({
   server: {
     allowedHosts: ['.trycloudflare.com'],
+    proxy: {
+      '/api/converter': {
+        target: 'http://127.0.0.1:3001',
+        changeOrigin: true,
+      },
+    },
   },
   worker: {
     format: 'es',

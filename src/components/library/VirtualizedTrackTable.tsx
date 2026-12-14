@@ -8,6 +8,7 @@ import {
   Download,
   Link2,
   ListPlus,
+  Loader2,
   MoreVertical,
   Pencil,
   Play,
@@ -20,6 +21,7 @@ import {
   removeOfflineTrackCopy,
 } from '../../services/offlineDownloadService';
 import { copyYouTubeTrackLink } from '../../services/youtubeService';
+import { useConverterStore } from '../../stores/useConverterStore';
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { usePlayerStore } from '../../stores/usePlayerStore';
 import { useToastStore } from '../../stores/useToastStore';
@@ -44,6 +46,52 @@ interface TrackRowProps {
   onResolveFull?: (track: Track) => void;
   onToggleSelect?: (trackId: string) => void;
 }
+
+const YouTubeOfflineButton: React.FC<{ track: Track }> = ({ track }) => {
+  const job = useConverterStore((s) => s.jobsByVideoId[track.sourceId]);
+  const startConversion = useConverterStore((s) => s.startConversion);
+  const cancelConversion = useConverterStore((s) => s.cancelConversion);
+  const isConverting = Boolean(job && job.stage !== 'error' && job.stage !== 'ready');
+
+  if (isConverting) {
+    return (
+      <button
+        type="button"
+        onClick={() => cancelConversion(track.sourceId)}
+        title={`Converting (${job?.progress ?? 0}%) — Click to cancel`}
+        aria-label={`Cancel MP3 conversion for ${track.title}`}
+        className="inline-flex items-center gap-1 px-1.5 py-1 rounded-full bg-white/10 text-[10px] font-mono-tabular text-[var(--accent)]"
+      >
+        <Loader2 className="w-3 h-3 animate-spin" />
+        <span>{job?.progress ?? 0}%</span>
+      </button>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        track.isOfflineReady
+          ? void removeOfflineTrackCopy(track)
+          : void startConversion(track.sourceId)
+      }
+      title={track.isOfflineReady ? 'Remove Offline MP3' : 'Convert & Save MP3 Offline'}
+      aria-label={
+        track.isOfflineReady
+          ? `Remove offline MP3 for ${track.title}`
+          : `Convert and save ${track.title} as MP3`
+      }
+      className={`p-1.5 transition-colors ${
+        track.isOfflineReady
+          ? 'text-[var(--accent)]'
+          : 'sm:opacity-0 sm:group-hover:opacity-100 text-[var(--text-secondary)] hover:text-white'
+      }`}
+    >
+      <Download className="w-3.5 h-3.5" />
+    </button>
+  );
+};
 
 const TrackRow: React.FC<TrackRowProps> = ({
   track,
@@ -173,6 +221,10 @@ const TrackRow: React.FC<TrackRowProps> = ({
           >
             <Download className="w-3.5 h-3.5" />
           </button>
+        )}
+
+        {track.sourceType === 'youtube' && (
+          <YouTubeOfflineButton track={track} />
         )}
 
         {track.sourceType === 'itunes_preview' && onResolveFull && (

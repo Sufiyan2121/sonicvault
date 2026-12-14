@@ -10,6 +10,7 @@ export interface AppSettings {
   defaultVolume: number;
   playbackRate: number;
   youtubeApiKey: string;
+  converterApiUrl?: string;
   activeEqPresetId: string;
   eqBypassed: boolean;
   smartShuffleEnabled: boolean;

@@ -9,6 +9,7 @@ import {
   HardDrive,
   Palette,
   RefreshCw,
+  Server,
   ShieldCheck,
   Smartphone,
   Trash2,
@@ -17,6 +18,7 @@ import {
 import { formatBytes } from '../../db/storageQuota';
 import { testYouTubeApiKey } from '../../services/youtubeService';
 import { useAudioFxStore } from '../../stores/useAudioFxStore';
+import { useConverterStore } from '../../stores/useConverterStore';
 import { usePwaStore } from '../../stores/usePwaStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useToastStore } from '../../stores/useToastStore';
@@ -43,6 +45,12 @@ export const SettingsView: React.FC = () => {
   const [showYtKey, setShowYtKey] = useState(false);
   const [ytGuideOpen, setYtGuideOpen] = useState(false);
   const [ytStatus, setYtStatus] = useState<string | null>(null);
+  const [converterUrlDraft, setConverterUrlDraft] = useState(settings.converterApiUrl ?? '');
+  const [converterNote, setConverterNote] = useState<string | null>(null);
+
+  const converterHealth = useConverterStore((s) => s.health);
+  const checkingConverter = useConverterStore((s) => s.checkingHealth);
+  const refreshConverterHealth = useConverterStore((s) => s.refreshHealth);
 
   const handlePersistRequest = async () => {
     const granted = await enablePersistentStorage();
@@ -76,6 +84,26 @@ export const SettingsView: React.FC = () => {
     setYtStatus('Testing key...');
     const res = await testYouTubeApiKey(ytKeyDraft);
     setYtStatus(res.message);
+  };
+
+  const handleSaveConverterUrl = async () => {
+    const cleaned = converterUrlDraft.trim().replace(/\/+$/, '');
+    await updateSettings({ converterApiUrl: cleaned });
+    setConverterUrlDraft(cleaned);
+    const res = await refreshConverterHealth(cleaned || undefined);
+    setConverterNote(
+      cleaned
+        ? `Saved Render Converter URL — ${res.message}`
+        : 'Cleared custom Converter URL (falling back to build env / local proxy).'
+    );
+  };
+
+  const handleTestConverter = async () => {
+    setConverterNote('Checking Render converter backend...');
+    const res = await refreshConverterHealth(
+      converterUrlDraft.trim() ? converterUrlDraft.trim() : undefined
+    );
+    setConverterNote(res.message);
   };
 
   return (
@@ -238,6 +266,63 @@ export const SettingsView: React.FC = () => {
         </div>
 
         {ytStatus && <div className="text-xs text-[var(--accent)] font-medium">{ytStatus}</div>}
+      </section>
+
+      {/* YouTube-to-MP3 Converter Backend (Render Docker) */}
+      <section className="p-5 rounded-lg bg-[var(--bg-card)] space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-bold text-white">
+            <Server className="w-4 h-4 text-[var(--accent)]" />
+            <span>YouTube-to-MP3 Converter (Render Backend)</span>
+          </div>
+          {converterHealth && (
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono-tabular font-bold ${
+                converterHealth.online
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                  : 'bg-[#242424] text-[var(--text-secondary)]'
+              }`}
+            >
+              {converterHealth.online ? 'ONLINE' : converterHealth.configured ? 'OFFLINE' : 'UNSET'}
+            </span>
+          )}
+        </div>
+
+        <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+          Connect your Render Docker converter service (<code className="text-white">server/Dockerfile</code>) to search YouTube without an API key, convert links to tagged MP3s, and save them straight into your Offline Vault.
+        </p>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="url"
+            value={converterUrlDraft}
+            onChange={(e) => setConverterUrlDraft(e.target.value)}
+            placeholder="https://sonicvault-converter.onrender.com"
+            aria-label="Render Converter Backend URL"
+            className="flex-1 min-w-[220px] px-3 py-2 rounded bg-[#242424] text-xs text-white font-mono-tabular outline-none focus:ring-1 focus:ring-white"
+          />
+
+          <button
+            type="button"
+            onClick={() => void handleSaveConverterUrl()}
+            className="px-4 py-2 rounded-full bg-white text-black text-xs font-bold"
+          >
+            Save URL
+          </button>
+
+          <button
+            type="button"
+            disabled={checkingConverter}
+            onClick={() => void handleTestConverter()}
+            className="px-4 py-2 rounded-full bg-[#242424] hover:bg-[#333] text-white text-xs font-semibold disabled:opacity-50"
+          >
+            {checkingConverter ? 'Checking...' : 'Test Connection'}
+          </button>
+        </div>
+
+        {converterNote && (
+          <div className="text-xs text-[var(--accent)] font-medium">{converterNote}</div>
+        )}
       </section>
 
       {/* IndexedDB Storage Quota & Maintenance */}

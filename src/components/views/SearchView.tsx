@@ -5,12 +5,17 @@ import { searchArchiveMusic } from '../../services/archiveService';
 import { searchAudiusTracks } from '../../services/audiusService';
 import { searchItunesCatalog } from '../../services/chartsService';
 import { getGenreArtworkMap, type GenreArtworkMap } from '../../services/genreArtworkService';
+import {
+  getConverterApiBaseUrl,
+  searchYouTubeViaConverter,
+} from '../../services/converterService';
 import { downloadTrackForOffline } from '../../services/offlineDownloadService';
 import {
   createYouTubeTrackFromUrl,
   parseYouTubeInput,
   searchYouTubeWithKey,
 } from '../../services/youtubeService';
+import { useConverterStore } from '../../stores/useConverterStore';
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useUiStore } from '../../stores/useUiStore';
@@ -54,6 +59,7 @@ export const SearchView: React.FC = () => {
   const tracksById = useLibraryStore((s) => s.tracksById);
   const trackOrder = useLibraryStore((s) => s.trackOrder);
   const youtubeApiKey = useSettingsStore((s) => s.settings.youtubeApiKey);
+  const converterApiUrl = useSettingsStore((s) => s.settings.converterApiUrl);
 
   const [activeTab, setActiveTab] = useState<(typeof SOURCE_TABS)[number]>('All');
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
@@ -145,6 +151,16 @@ export const SearchView: React.FC = () => {
               if (!cancelled) setYtResults([]);
             })
         );
+      } else if (getConverterApiBaseUrl() !== null) {
+        tasks.push(
+          searchYouTubeViaConverter(q, 10)
+            .then((res) => {
+              if (!cancelled) setYtResults(res);
+            })
+            .catch(() => {
+              if (!cancelled) setYtResults([]);
+            })
+        );
       } else {
         setYtResults([]);
       }
@@ -158,7 +174,7 @@ export const SearchView: React.FC = () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, ytParsed.videoId, youtubeApiKey]);
+  }, [query, ytParsed.videoId, youtubeApiKey, converterApiUrl]);
 
   const combinedResults = useMemo(() => {
     if (activeTab === 'Offline Vault') return localResults;
@@ -285,14 +301,24 @@ export const SearchView: React.FC = () => {
               </div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => void handlePlayDetectedYoutube()}
-            className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[var(--accent)] text-black text-xs font-bold"
-          >
-            <Play className="w-4 h-4 fill-current" />
-            <span>Play YouTube Track</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void useConverterStore.getState().startConversion(query)}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-bold"
+            >
+              <Download className="w-4 h-4 text-[var(--accent)]" />
+              <span>Convert &amp; Save MP3</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handlePlayDetectedYoutube()}
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[var(--accent)] text-black text-xs font-bold"
+            >
+              <Play className="w-4 h-4 fill-current" />
+              <span>Play YouTube Track</span>
+            </button>
+          </div>
         </div>
       )}
 
@@ -381,19 +407,35 @@ export const SearchView: React.FC = () => {
                         )}
 
                         {linkedBundle.youtube && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void playbackRouter.playTracksList(
-                                [linkedBundle.youtube!],
-                                linkedBundle.youtube!.id
-                              )
-                            }
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 text-[11px] font-bold"
-                          >
-                            <Youtube className="w-3 h-3" />
-                            <span>YouTube</span>
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void playbackRouter.playTracksList(
+                                  [linkedBundle.youtube!],
+                                  linkedBundle.youtube!.id
+                                )
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 text-[11px] font-bold"
+                            >
+                              <Youtube className="w-3 h-3" />
+                              <span>YouTube</span>
+                            </button>
+                            {!linkedBundle.youtube.isOfflineReady && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void useConverterStore
+                                    .getState()
+                                    .startConversion(linkedBundle.youtube!.sourceId)
+                                }
+                                title="Convert YouTube track to MP3 & save offline"
+                                className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-[var(--accent)]"
+                              >
+                                <Download className="w-3 h-3" />
+                              </button>
+                            )}
+                          </>
                         )}
 
                         <button
