@@ -14,9 +14,9 @@ import {
 } from 'lucide-react';
 import { playbackRouter } from '../../audio/PlaybackRouter';
 import {
-  downloadAudiusTrackForOffline,
-  removeOfflineAudiusCopy,
-} from '../../services/audiusService';
+  downloadTrackForOffline,
+  removeOfflineTrackCopy,
+} from '../../services/offlineDownloadService';
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { usePlayerStore } from '../../stores/usePlayerStore';
 import { useToastStore } from '../../stores/useToastStore';
@@ -143,14 +143,14 @@ export const TrackContextMenu: React.FC<TrackContextMenuProps> = ({
           <span>{track.isLiked ? 'Remove from Liked Songs' : 'Save to Liked Songs'}</span>
         </button>
 
-        {track.sourceType === 'audius' && (
+        {(track.sourceType === 'audius' || track.sourceType === 'archive') && (
           <button
             type="button"
             role="menuitem"
             onClick={() => {
               void (track.isOfflineReady
-                ? removeOfflineAudiusCopy(track)
-                : downloadAudiusTrackForOffline(track));
+                ? removeOfflineTrackCopy(track)
+                : downloadTrackForOffline(track));
               onClose();
             }}
             className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-white/10 text-left"

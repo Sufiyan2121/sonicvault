@@ -15,9 +15,9 @@ import {
 } from 'lucide-react';
 import { playbackRouter } from '../../audio/PlaybackRouter';
 import {
-  downloadAudiusTrackForOffline,
-  removeOfflineAudiusCopy,
-} from '../../services/audiusService';
+  downloadTrackForOffline,
+  removeOfflineTrackCopy,
+} from '../../services/offlineDownloadService';
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { usePlayerStore } from '../../stores/usePlayerStore';
 import { useToastStore } from '../../stores/useToastStore';
@@ -153,13 +153,13 @@ const TrackRow: React.FC<TrackRowProps> = ({
         className="flex items-center justify-end gap-1 sm:gap-1.5"
         onClick={(e) => e.stopPropagation()}
       >
-        {track.sourceType === 'audius' && (
+        {(track.sourceType === 'audius' || track.sourceType === 'archive') && (
           <button
             type="button"
             onClick={() =>
               track.isOfflineReady
-                ? void removeOfflineAudiusCopy(track)
-                : void downloadAudiusTrackForOffline(track)
+                ? void removeOfflineTrackCopy(track)
+                : void downloadTrackForOffline(track)
             }
             title={track.isOfflineReady ? 'Remove Offline Copy' : 'Save for Offline'}
             aria-label={track.isOfflineReady ? 'Remove Offline Copy' : 'Save for Offline'}

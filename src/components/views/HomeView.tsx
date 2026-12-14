@@ -1,11 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { BarChart3, Disc3, Download, Play, Sparkles, WifiOff, Youtube } from 'lucide-react';
 import { playbackRouter } from '../../audio/PlaybackRouter';
-import {
-  downloadAudiusTrackForOffline,
-  getAudiusTrending,
-} from '../../services/audiusService';
+import { getArchiveFeaturedMusic } from '../../services/archiveService';
+import { getAudiusTrending } from '../../services/audiusService';
 import { getTopCharts } from '../../services/chartsService';
+import { downloadTrackForOffline } from '../../services/offlineDownloadService';
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { Track } from '../../types/music';
@@ -73,12 +72,12 @@ const TrackShelfCard: React.FC<{
           <Play className="w-5 h-5 fill-current ml-0.5" />
         </button>
 
-        {track.sourceType === 'audius' && !track.isOfflineReady && (
+        {(track.sourceType === 'audius' || track.sourceType === 'archive') && !track.isOfflineReady && (
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              void downloadAudiusTrackForOffline(track);
+              void downloadTrackForOffline(track);
             }}
             title="Save for Offline"
             aria-label={`Save ${track.title} for offline`}
@@ -125,6 +124,7 @@ export const HomeView: React.FC = () => {
   const getPlaylistTrackIds = useLibraryStore((s) => s.getPlaylistTrackIds);
 
   const [audiusTracks, setAudiusTracks] = useState<Track[]>([]);
+  const [archiveTracks, setArchiveTracks] = useState<Track[]>([]);
   const [chartTracks, setChartTracks] = useState<Track[]>([]);
   const [loadingRemote, setLoadingRemote] = useState(true);
   const [offlineNotice, setOfflineNotice] = useState(false);
@@ -134,13 +134,18 @@ export const HomeView: React.FC = () => {
     let cancelled = false;
     setLoadingRemote(true);
 
-    void Promise.all([getAudiusTrending(), getTopCharts('us', '')])
-      .then(([audiusRes, chartsRes]) => {
+    void Promise.all([
+      getAudiusTrending(),
+      getTopCharts('us', ''),
+      getArchiveFeaturedMusic(),
+    ])
+      .then(([audiusRes, chartsRes, archiveRes]) => {
         if (cancelled) return;
         setAudiusTracks(audiusRes.tracks.slice(0, 10));
         setChartTracks(chartsRes.tracks.slice(0, 10));
+        setArchiveTracks(archiveRes.tracks.slice(0, 10));
         setOfflineNotice(
-          (audiusRes.fromCache || chartsRes.fromCache) &&
+          (audiusRes.fromCache || chartsRes.fromCache || archiveRes.fromCache) &&
             typeof navigator !== 'undefined' &&
             !navigator.onLine
         );
@@ -507,6 +512,35 @@ export const HomeView: React.FC = () => {
             </section>
           )
         ))}
+
+      {/* Open CC & Public Domain Catalog (Internet Archive) */}
+      {(homeChip === 'all' || homeChip === 'music') &&
+        archiveTracks.length > 0 &&
+        !loadingRemote && (
+          <section className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
+                Open CC &amp; Public Domain (Download Ready)
+              </h2>
+              <button
+                type="button"
+                onClick={() => navigate('search')}
+                className="text-xs font-bold text-[var(--text-secondary)] hover:underline"
+              >
+                Search Archive
+              </button>
+            </div>
+            <div className="flex gap-3.5 overflow-x-auto no-scrollbar pb-2 snap-x lg:grid lg:grid-cols-4 xl:grid-cols-5 lg:overflow-visible">
+              {archiveTracks.slice(0, 5).map((track) => (
+                <TrackShelfCard
+                  key={track.id}
+                  track={track}
+                  onPlay={() => void playbackRouter.playTracksList(archiveTracks, track.id)}
+                />
+              ))}
+            </div>
+          </section>
+        )}
 
       {/* Explore SonicVault Tools */}
       <section className="space-y-3">

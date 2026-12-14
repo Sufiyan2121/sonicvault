@@ -10,8 +10,9 @@ import {
   Youtube,
 } from 'lucide-react';
 import { playbackRouter } from '../../audio/PlaybackRouter';
-import { downloadAudiusTrackForOffline } from '../../services/audiusService';
+import { searchArchiveMusic } from '../../services/archiveService';
 import { findFullVersionForTrack, type FullTrackResolution } from '../../services/chartsService';
+import { downloadTrackForOffline } from '../../services/offlineDownloadService';
 import { createYouTubeTrackFromUrl, searchYouTubeWithKey } from '../../services/youtubeService';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import type { Track } from '../../types/music';
@@ -30,12 +31,14 @@ export const ResolveFullTrackModal: React.FC<ResolveFullTrackModalProps> = ({
   const youtubeApiKey = useSettingsStore((s) => s.settings.youtubeApiKey);
   const [loading, setLoading] = useState(false);
   const [resolution, setResolution] = useState<FullTrackResolution | null>(null);
+  const [archiveMatches, setArchiveMatches] = useState<Track[]>([]);
   const [ytMatches, setYtMatches] = useState<Track[]>([]);
   const [pasteYtUrl, setPasteYtUrl] = useState('');
 
   useEffect(() => {
     if (!track) {
       setResolution(null);
+      setArchiveMatches([]);
       setYtMatches([]);
       setPasteYtUrl('');
       return;
@@ -43,14 +46,19 @@ export const ResolveFullTrackModal: React.FC<ResolveFullTrackModalProps> = ({
 
     let cancelled = false;
     setLoading(true);
-    void findFullVersionForTrack(track)
-      .then(async (res) => {
+    const cleanQuery = buildCleanSongQuery(track);
+
+    void Promise.all([
+      findFullVersionForTrack(track),
+      searchArchiveMusic(cleanQuery, 4).catch(() => [] as Track[]),
+    ])
+      .then(async ([res, arch]) => {
         if (cancelled) return;
         setResolution(res);
+        setArchiveMatches(arch);
         if (youtubeApiKey.trim()) {
           try {
-            const cleanYtQuery = buildCleanSongQuery(track);
-            const yt = await searchYouTubeWithKey(cleanYtQuery, youtubeApiKey, 4);
+            const yt = await searchYouTubeWithKey(cleanQuery, youtubeApiKey, 4);
             if (!cancelled) setYtMatches(yt);
           } catch {
             // Ignore key quota/errors gracefully
@@ -188,7 +196,7 @@ export const ResolveFullTrackModal: React.FC<ResolveFullTrackModalProps> = ({
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        onClick={() => void downloadAudiusTrackForOffline(m)}
+                        onClick={() => void downloadTrackForOffline(m)}
                         title="Save Audius track offline"
                         aria-label={`Download ${m.title} for offline`}
                         className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white"
@@ -212,6 +220,50 @@ export const ResolveFullTrackModal: React.FC<ResolveFullTrackModalProps> = ({
                 </div>
               )}
             </div>
+
+            {archiveMatches.length > 0 && (
+              <div className="space-y-2">
+                <div className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                  Open CC / Public Domain (Internet Archive — Offline Download Ready)
+                </div>
+                {archiveMatches.map((m) => (
+                  <div
+                    key={m.id}
+                    className="w-full p-2.5 rounded-lg bg-[#181818] hover:bg-[#333] flex items-center justify-between gap-2"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => void handlePlay(m)}
+                      className="flex-1 min-w-0 text-left"
+                    >
+                      <div className="text-xs font-bold text-white truncate">{m.title}</div>
+                      <div className="text-[11px] text-[var(--text-secondary)] truncate">
+                        {m.artist}
+                      </div>
+                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void downloadTrackForOffline(m)}
+                        title="Save Open CC track offline"
+                        aria-label={`Download ${m.title} for offline`}
+                        className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handlePlay(m)}
+                        aria-label={`Play ${m.title} from Archive`}
+                        className="p-1.5 rounded-full bg-[var(--accent)] text-black"
+                      >
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {ytMatches.length > 0 && (
               <div className="space-y-2">

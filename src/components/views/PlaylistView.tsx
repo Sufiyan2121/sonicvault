@@ -28,7 +28,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { playbackRouter } from '../../audio/PlaybackRouter';
-import { downloadAudiusTrackForOffline } from '../../services/audiusService';
+import { downloadTrackForOffline } from '../../services/offlineDownloadService';
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { usePlayerStore } from '../../stores/usePlayerStore';
 import { useToastStore } from '../../stores/useToastStore';
@@ -210,7 +210,7 @@ export const PlaylistView: React.FC = () => {
 
   const totalSec = rawTracks.reduce((sum, t) => sum + t.durationSec, 0);
   const audiusToDownload = rawTracks.filter(
-    (t) => t.sourceType === 'audius' && !t.isOfflineReady
+    (t) => (t.sourceType === 'audius' || t.sourceType === 'archive') && !t.isOfflineReady
   );
   const canDragReorder = !current.isSmart && sortBy === 'custom' && !filterText.trim();
 
@@ -246,7 +246,7 @@ export const PlaylistView: React.FC = () => {
     let saved = 0;
     try {
       for (const track of audiusToDownload) {
-        const ok = await downloadAudiusTrackForOffline(track);
+        const ok = await downloadTrackForOffline(track);
         if (ok) saved++;
       }
       useToastStore

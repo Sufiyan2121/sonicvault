@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Compass, Disc3, Download, Link2, Loader2, Play, Search, X, Youtube } from 'lucide-react';
 import { playbackRouter } from '../../audio/PlaybackRouter';
-import { downloadAudiusTrackForOffline, searchAudiusTracks } from '../../services/audiusService';
+import { searchArchiveMusic } from '../../services/archiveService';
+import { searchAudiusTracks } from '../../services/audiusService';
 import { searchItunesCatalog } from '../../services/chartsService';
 import { getGenreArtworkMap, type GenreArtworkMap } from '../../services/genreArtworkService';
+import { downloadTrackForOffline } from '../../services/offlineDownloadService';
 import {
   createYouTubeTrackFromUrl,
   parseYouTubeInput,
@@ -42,7 +44,7 @@ const GENRE_TILES = [
   { name: 'Synthwave', color: 'bg-[#477d95]' },
 ];
 
-const SOURCE_TABS = ['All', 'Offline Vault', 'Audius', 'Charts', 'YouTube'] as const;
+const SOURCE_TABS = ['All', 'Offline Vault', 'Audius', 'Open CC', 'Charts', 'YouTube'] as const;
 
 export const SearchView: React.FC = () => {
   const navigate = useUiStore((s) => s.navigate);
@@ -56,6 +58,7 @@ export const SearchView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<(typeof SOURCE_TABS)[number]>('All');
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [audiusResults, setAudiusResults] = useState<Track[]>([]);
+  const [archiveResults, setArchiveResults] = useState<Track[]>([]);
   const [itunesResults, setItunesResults] = useState<Track[]>([]);
   const [ytResults, setYtResults] = useState<Track[]>([]);
   const [searchingRemote, setSearchingRemote] = useState(false);
@@ -95,6 +98,7 @@ export const SearchView: React.FC = () => {
     const q = query.trim();
     if (!q || ytParsed.videoId) {
       setAudiusResults([]);
+      setArchiveResults([]);
       setItunesResults([]);
       setYtResults([]);
       setSearchingRemote(false);
@@ -114,6 +118,13 @@ export const SearchView: React.FC = () => {
           })
           .catch(() => {
             if (!cancelled) setAudiusResults([]);
+          }),
+        searchArchiveMusic(q, 10)
+          .then((res) => {
+            if (!cancelled) setArchiveResults(res);
+          })
+          .catch(() => {
+            if (!cancelled) setArchiveResults([]);
           }),
         searchItunesCatalog(q, 16)
           .then((res) => {
@@ -152,20 +163,28 @@ export const SearchView: React.FC = () => {
   const combinedResults = useMemo(() => {
     if (activeTab === 'Offline Vault') return localResults;
     if (activeTab === 'Audius') return audiusResults;
+    if (activeTab === 'Open CC') return archiveResults;
     if (activeTab === 'Charts') return itunesResults;
     if (activeTab === 'YouTube') return ytResults;
-    return [...localResults, ...audiusResults, ...itunesResults, ...ytResults];
-  }, [activeTab, localResults, audiusResults, itunesResults, ytResults]);
+    return [
+      ...localResults,
+      ...audiusResults,
+      ...archiveResults,
+      ...itunesResults,
+      ...ytResults,
+    ];
+  }, [activeTab, localResults, audiusResults, archiveResults, itunesResults, ytResults]);
 
   const linkedBundle = useMemo(
     () =>
       buildCrossSourceLinks(query, [
         ...localResults,
         ...audiusResults,
+        ...archiveResults,
         ...ytResults,
         ...itunesResults,
       ]),
-    [query, localResults, audiusResults, ytResults, itunesResults]
+    [query, localResults, audiusResults, archiveResults, ytResults, itunesResults]
   );
 
   const topTrack = linkedBundle?.primary ?? combinedResults[0];
@@ -350,7 +369,7 @@ export const SearchView: React.FC = () => {
                               <button
                                 type="button"
                                 onClick={() =>
-                                  void downloadAudiusTrackForOffline(linkedBundle.audius!)
+                                  void downloadTrackForOffline(linkedBundle.audius!)
                                 }
                                 title="Download Audius stream for offline vault"
                                 className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white"
