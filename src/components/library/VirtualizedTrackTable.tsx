@@ -1,13 +1,28 @@
 import React, { useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Check, Clock, Disc3, ListPlus, Pencil, Play, Trash2 } from 'lucide-react';
+import {
+  Check,
+  Clock,
+  Disc3,
+  Download,
+  ListPlus,
+  Pencil,
+  Play,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 import { playbackRouter } from '../../audio/PlaybackRouter';
+import {
+  downloadAudiusTrackForOffline,
+  removeOfflineAudiusCopy,
+} from '../../services/audiusService';
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { usePlayerStore } from '../../stores/usePlayerStore';
 import { useToastStore } from '../../stores/useToastStore';
 import type { Track } from '../../types/music';
 import { useTrackArtworkUrl } from '../../utils/artworkCache';
 import { formatDuration } from '../../utils/formatTime';
+import { SourceBadge } from './SourceBadge';
 
 interface TrackRowProps {
   track: Track;
@@ -16,8 +31,11 @@ interface TrackRowProps {
   isSelected: boolean;
   selectable?: boolean;
   onPlay: () => void;
+  onQueue: () => void;
+  onToggleLike: () => void;
   onEdit?: (track: Track) => void;
   onDelete?: (track: Track) => void;
+  onResolveFull?: (track: Track) => void;
   onToggleSelect?: (trackId: string) => void;
 }
 
@@ -28,12 +46,13 @@ const TrackRow: React.FC<TrackRowProps> = ({
   isSelected,
   selectable,
   onPlay,
+  onQueue,
+  onToggleLike,
   onEdit,
   onDelete,
+  onResolveFull,
   onToggleSelect,
 }) => {
-  const toggleLikeTrack = useLibraryStore((s) => s.toggleLikeTrack);
-  const addToQueue = usePlayerStore((s) => s.addToQueue);
   const artUrl = useTrackArtworkUrl(track.id, track.artworkUrl);
 
   return (
@@ -48,8 +67,8 @@ const TrackRow: React.FC<TrackRowProps> = ({
       onDoubleClick={onPlay}
       className={`group grid items-center gap-3 px-2 sm:px-3 h-16 sm:h-14 rounded-md transition-colors cursor-pointer ${
         selectable
-          ? 'grid-cols-[24px_minmax(0,1fr)_auto] sm:grid-cols-[24px_32px_minmax(0,2fr)_minmax(0,1.2fr)_90px_110px]'
-          : 'grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[32px_minmax(0,2fr)_minmax(0,1.2fr)_90px_110px]'
+          ? 'grid-cols-[24px_minmax(0,1fr)_auto] sm:grid-cols-[24px_32px_minmax(0,2fr)_minmax(0,1.2fr)_100px_130px]'
+          : 'grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[32px_minmax(0,2fr)_minmax(0,1.2fr)_100px_130px]'
       } ${isSelected ? 'bg-[#2a2a2a]' : 'hover:bg-white/10 active:bg-white/15'}`}
     >
       {selectable && (
@@ -103,11 +122,6 @@ const TrackRow: React.FC<TrackRowProps> = ({
             >
               {track.title}
             </span>
-            {track.fileFormat && (
-              <span className="hidden sm:inline-block px-1.5 py-0.2 rounded bg-[#242424] text-[9px] font-mono-tabular font-semibold text-[var(--text-secondary)] shrink-0">
-                {track.fileFormat}
-              </span>
-            )}
           </div>
           <div className="text-xs text-[var(--text-secondary)] truncate">
             {track.artist}
@@ -121,23 +135,55 @@ const TrackRow: React.FC<TrackRowProps> = ({
         {track.album}
       </div>
 
-      {/* Source / Offline Status (Desktop) */}
+      {/* Source Badge (Desktop) */}
       <div className="hidden sm:flex items-center justify-end">
-        <span className="px-2 py-0.5 rounded-full bg-[#242424] text-[10px] font-semibold text-[var(--accent)]">
-          {track.sourceType === 'local' ? 'LOCAL' : track.isOfflineReady ? 'OFFLINE' : 'STREAM'}
-        </span>
+        <SourceBadge track={track} />
       </div>
 
-      {/* Like + Edit + Delete + Duration */}
+      {/* Actions + Duration */}
       <div
-        className="flex items-center justify-end gap-1.5 sm:gap-2"
+        className="flex items-center justify-end gap-1 sm:gap-1.5"
         onClick={(e) => e.stopPropagation()}
       >
+        {/* Save / Remove Offline for Audius */}
+        {track.sourceType === 'audius' && (
+          <button
+            type="button"
+            onClick={() =>
+              track.isOfflineReady
+                ? void removeOfflineAudiusCopy(track)
+                : void downloadAudiusTrackForOffline(track)
+            }
+            title={track.isOfflineReady ? 'Remove Offline Copy' : 'Save for Offline'}
+            aria-label={track.isOfflineReady ? 'Remove Offline Copy' : 'Save for Offline'}
+            className={`p-1.5 transition-colors ${
+              track.isOfflineReady
+                ? 'text-[var(--accent)]'
+                : 'sm:opacity-0 sm:group-hover:opacity-100 text-[var(--text-secondary)] hover:text-white'
+            }`}
+          >
+            <Download className="w-3.5 h-3.5" />
+          </button>
+        )}
+
+        {/* Find Full Version for 30s Previews */}
+        {track.sourceType === 'itunes_preview' && onResolveFull && (
+          <button
+            type="button"
+            onClick={() => onResolveFull(track)}
+            title="Find Full Version"
+            aria-label={`Find full version of ${track.title}`}
+            className="p-1.5 text-[var(--accent)] hover:text-white transition-colors"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+          </button>
+        )}
+
         <button
           type="button"
-          onClick={() => void toggleLikeTrack(track.id)}
+          onClick={onToggleLike}
           aria-label={track.isLiked ? 'Remove from Liked Songs' : 'Save to Liked Songs'}
-          className={`w-8 h-8 sm:w-5 sm:h-5 rounded-full flex items-center justify-center transition-opacity ${
+          className={`w-7 h-7 sm:w-5 sm:h-5 rounded-full flex items-center justify-center transition-opacity ${
             track.isLiked
               ? 'text-black'
               : 'text-transparent sm:opacity-0 sm:group-hover:opacity-100'
@@ -156,10 +202,7 @@ const TrackRow: React.FC<TrackRowProps> = ({
 
         <button
           type="button"
-          onClick={() => {
-            addToQueue(track.id);
-            useToastStore.getState().pushToast(`Added "${track.title}" to queue`, 'info', 2200);
-          }}
+          onClick={onQueue}
           title="Add to queue"
           aria-label={`Add ${track.title} to queue`}
           className="sm:opacity-0 sm:group-hover:opacity-100 p-1.5 text-[var(--text-secondary)] hover:text-white transition-opacity"
@@ -202,6 +245,7 @@ interface VirtualizedTrackTableProps {
   selectable?: boolean;
   onEditTrack?: (track: Track) => void;
   onDeleteTrack?: (track: Track) => void;
+  onResolveFull?: (track: Track) => void;
 }
 
 export const VirtualizedTrackTable: React.FC<VirtualizedTrackTableProps> = ({
@@ -209,11 +253,15 @@ export const VirtualizedTrackTable: React.FC<VirtualizedTrackTableProps> = ({
   selectable = false,
   onEditTrack,
   onDeleteTrack,
+  onResolveFull,
 }) => {
   const parentRef = useRef<HTMLDivElement>(null);
   const currentTrackId = usePlayerStore((s) => s.currentTrackId);
+  const addToQueue = usePlayerStore((s) => s.addToQueue);
   const selectedTrackIds = useLibraryStore((s) => s.selectedTrackIds);
   const toggleTrackSelection = useLibraryStore((s) => s.toggleTrackSelection);
+  const upsertTracks = useLibraryStore((s) => s.upsertTracks);
+  const toggleLikeTrack = useLibraryStore((s) => s.toggleLikeTrack);
 
   const rowVirtualizer = useVirtualizer({
     count: tracks.length,
@@ -222,7 +270,20 @@ export const VirtualizedTrackTable: React.FC<VirtualizedTrackTableProps> = ({
     overscan: 10,
   });
 
-  const allIds = tracks.map((t) => t.id);
+  const handleQueue = async (track: Track) => {
+    if (!useLibraryStore.getState().tracksById[track.id]) {
+      await upsertTracks([track]);
+    }
+    addToQueue(track.id);
+    useToastStore.getState().pushToast(`Added "${track.title}" to queue`, 'info', 2200);
+  };
+
+  const handleToggleLike = async (track: Track) => {
+    if (!useLibraryStore.getState().tracksById[track.id]) {
+      await upsertTracks([track]);
+    }
+    await toggleLikeTrack(track.id);
+  };
 
   return (
     <div className="flex flex-col">
@@ -230,8 +291,8 @@ export const VirtualizedTrackTable: React.FC<VirtualizedTrackTableProps> = ({
       <div
         className={`hidden sm:grid items-center gap-3 px-3 py-2 border-b border-white/10 text-xs font-medium text-[var(--text-secondary)] ${
           selectable
-            ? 'grid-cols-[24px_32px_minmax(0,2fr)_minmax(0,1.2fr)_90px_110px]'
-            : 'grid-cols-[32px_minmax(0,2fr)_minmax(0,1.2fr)_90px_110px]'
+            ? 'grid-cols-[24px_32px_minmax(0,2fr)_minmax(0,1.2fr)_100px_130px]'
+            : 'grid-cols-[32px_minmax(0,2fr)_minmax(0,1.2fr)_100px_130px]'
         }`}
       >
         {selectable && <span />}
@@ -267,9 +328,12 @@ export const VirtualizedTrackTable: React.FC<VirtualizedTrackTableProps> = ({
                   isCurrent={currentTrackId === track.id}
                   isSelected={selectedTrackIds.includes(track.id)}
                   selectable={selectable}
-                  onPlay={() => void playbackRouter.playQueueSelection(allIds, track.id)}
+                  onPlay={() => void playbackRouter.playTracksList(tracks, track.id)}
+                  onQueue={() => void handleQueue(track)}
+                  onToggleLike={() => void handleToggleLike(track)}
                   onEdit={onEditTrack}
                   onDelete={onDeleteTrack}
+                  onResolveFull={onResolveFull}
                   onToggleSelect={toggleTrackSelection}
                 />
               </div>

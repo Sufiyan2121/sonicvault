@@ -481,6 +481,15 @@ class PlaybackRouterController {
     await this.playTrackById(startTrackId, 0);
   }
 
+  async playTracksList(tracks: Track[], startTrackId: string): Promise<void> {
+    if (tracks.length === 0) return;
+    await useLibraryStore.getState().upsertTracks(tracks);
+    await this.playQueueSelection(
+      tracks.map((t) => t.id),
+      startTrackId
+    );
+  }
+
   async togglePlayPause(): Promise<void> {
     const player = usePlayerStore.getState();
     if (player.status === 'playing' || player.status === 'buffering') {

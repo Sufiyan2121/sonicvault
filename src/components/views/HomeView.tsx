@@ -1,6 +1,11 @@
-import React from 'react';
-import { Disc3, Play } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Disc3, Download, Play, Sparkles, WifiOff } from 'lucide-react';
 import { playbackRouter } from '../../audio/PlaybackRouter';
+import {
+  downloadAudiusTrackForOffline,
+  getAudiusTrending,
+} from '../../services/audiusService';
+import { getTopCharts } from '../../services/chartsService';
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { Track } from '../../types/music';
@@ -12,6 +17,8 @@ import {
   type CoverVariant,
 } from '../common/SonicArtwork';
 import { MobileHeader } from '../layout/MobileHeader';
+import { AddYoutubeModal } from '../library/AddYoutubeModal';
+import { ResolveFullTrackModal } from '../library/ResolveFullTrackModal';
 
 const HOME_CHIPS: { id: HomeFilterChip; label: string; headerTint: string }[] = [
   { id: 'all', label: 'All', headerTint: 'from-[#1f4d3a]/85' },
@@ -20,17 +27,11 @@ const HOME_CHIPS: { id: HomeFilterChip; label: string; headerTint: string }[] = 
   { id: 'charts', label: 'Charts', headerTint: 'from-[#5a224d]/85' },
 ];
 
-interface ShelfCardItem {
-  id: string;
-  title: string;
-  desc: string;
-  variant: CoverVariant;
-  sublabel: string;
-  category: 'music' | 'offline' | 'charts';
-  onOpen: () => void;
-}
-
-const RecentVaultCard: React.FC<{ track: Track; onPlay: () => void }> = ({ track, onPlay }) => {
+const TrackShelfCard: React.FC<{
+  track: Track;
+  onPlay: () => void;
+  onResolveFull?: () => void;
+}> = ({ track, onPlay, onResolveFull }) => {
   const artUrl = useTrackArtworkUrl(track.id, track.artworkUrl);
 
   return (
@@ -48,14 +49,55 @@ const RecentVaultCard: React.FC<{ track: Track; onPlay: () => void }> = ({ track
     >
       <div className="relative aspect-square rounded-md bg-[#282828] flex items-center justify-center mb-2.5 shadow-lg overflow-hidden">
         {artUrl ? (
-          <img src={artUrl} alt="" className="w-full h-full object-cover" />
+          <img src={artUrl} alt="" loading="lazy" className="w-full h-full object-cover" />
         ) : (
           <Disc3 className="w-11 h-11 text-[var(--accent)]" />
         )}
-        <span className="hidden lg:flex absolute bottom-2 right-2 w-11 h-11 rounded-full bg-[var(--accent)] text-black items-center justify-center shadow-xl opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all">
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onPlay();
+          }}
+          aria-label={`Play ${track.title}`}
+          className="hidden lg:flex absolute bottom-2 right-2 w-11 h-11 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-black items-center justify-center shadow-xl opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all"
+        >
           <Play className="w-5 h-5 fill-current ml-0.5" />
-        </span>
+        </button>
+
+        {track.sourceType === 'audius' && !track.isOfflineReady && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              void downloadAudiusTrackForOffline(track);
+            }}
+            title="Save for Offline"
+            aria-label={`Save ${track.title} for offline`}
+            className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/70 text-white hover:text-[var(--accent)] flex items-center justify-center opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity"
+          >
+            <Download className="w-3.5 h-3.5" />
+          </button>
+        )}
+
+        {track.sourceType === 'itunes_preview' && onResolveFull && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onResolveFull();
+            }}
+            title="Find Full Version"
+            aria-label={`Find full version of ${track.title}`}
+            className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-black/75 text-[10px] font-bold text-[var(--accent)] flex items-center gap-1"
+          >
+            <Sparkles className="w-3 h-3" />
+            <span>Full</span>
+          </button>
+        )}
       </div>
+
       <div className="text-[13px] sm:text-sm font-bold text-white truncate">{track.title}</div>
       <p className="text-xs text-[var(--text-secondary)] truncate mt-0.5">{track.artist}</p>
     </div>
@@ -63,24 +105,49 @@ const RecentVaultCard: React.FC<{ track: Track; onPlay: () => void }> = ({ track
 };
 
 export const HomeView: React.FC = () => {
-  const {
-    navigate,
-    playlists: fallbackPlaylists,
-    homeChip,
-    setHomeChip,
-    togglePreviewPlaying,
-  } = useUiStore();
+  const { navigate, playlists: fallbackPlaylists, homeChip, setHomeChip } = useUiStore();
   const dbPlaylists = useLibraryStore((s) => s.playlists);
   const tracksById = useLibraryStore((s) => s.tracksById);
   const trackOrder = useLibraryStore((s) => s.trackOrder);
   const getPlaylistTrackIds = useLibraryStore((s) => s.getPlaylistTrackIds);
 
+  const [audiusTracks, setAudiusTracks] = useState<Track[]>([]);
+  const [chartTracks, setChartTracks] = useState<Track[]>([]);
+  const [loadingRemote, setLoadingRemote] = useState(true);
+  const [offlineNotice, setOfflineNotice] = useState(false);
+  const [ytModalOpen, setYtModalOpen] = useState(false);
+  const [resolveTrack, setResolveTrack] = useState<Track | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingRemote(true);
+
+    void Promise.all([getAudiusTrending(), getTopCharts('us', '')])
+      .then(([audiusRes, chartsRes]) => {
+        if (cancelled) return;
+        setAudiusTracks(audiusRes.tracks.slice(0, 10));
+        setChartTracks(chartsRes.tracks.slice(0, 10));
+        setOfflineNotice(
+          (audiusRes.fromCache || chartsRes.fromCache) &&
+            typeof navigator !== 'undefined' &&
+            !navigator.onLine
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingRemote(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const activeChipConfig = HOME_CHIPS.find((c) => c.id === homeChip) ?? HOME_CHIPS[0];
 
-  const recentTracks = trackOrder
-    .slice(0, 10)
+  const recentVaultTracks = trackOrder
     .map((id) => tracksById[id])
-    .filter((t): t is Track => Boolean(t));
+    .filter((t): t is Track => Boolean(t) && t.isOfflineReady)
+    .slice(0, 10);
 
   const quickTiles = (
     dbPlaylists.length > 0
@@ -98,179 +165,79 @@ export const HomeView: React.FC = () => {
         }))
   ).slice(0, 6);
 
-  const madeForYou: ShelfCardItem[] = [
+  const starterCards: {
+    id: string;
+    title: string;
+    desc: string;
+    variant: CoverVariant;
+    sublabel: string;
+    onOpen: () => void;
+  }[] = [
     {
-      id: 'mix-1',
-      title: 'Daily Mix 01',
-      desc: 'Ad-free Audius indie, electronic & chill picks',
-      variant: 'mix-emerald',
-      sublabel: 'DAILY MIX 01',
-      category: 'music',
-      onOpen: () => navigate('charts'),
+      id: 'yt-mode',
+      title: 'Play from YouTube',
+      desc: 'Paste any YouTube song link into your queue',
+      variant: 'mix-rose',
+      sublabel: 'YOUTUBE MODE',
+      onOpen: () => setYtModalOpen(true),
     },
     {
-      id: 'offline-vault-card',
+      id: 'vault-card',
       title: 'Offline Vault',
-      desc: 'Your local MP3, FLAC, M4A & WAV files ready anytime',
+      desc: 'Import MP3, FLAC, M4A & WAV for airplane mode',
       variant: 'vault',
-      sublabel: 'ZERO INTERNET',
-      category: 'offline',
+      sublabel: 'LOCAL STORAGE',
       onOpen: () => navigate('library'),
     },
     {
-      id: 'global-50',
+      id: 'charts-card',
       title: 'Top 50 — Global',
-      desc: 'Live mainstream daily charts & previews',
+      desc: 'Live mainstream charts with Full Track bridge',
       variant: 'charts',
-      sublabel: 'LIVE CHARTS',
-      category: 'charts',
+      sublabel: 'REAL-TIME',
       onOpen: () => navigate('charts'),
     },
     {
-      id: 'night-drive',
-      title: 'Slowed & Late Night',
-      desc: 'Smooth nocturnal vibes tailored for Reverb FX',
-      variant: 'mix-indigo',
-      sublabel: 'MOOD MIX',
-      category: 'music',
-      onOpen: () => navigate('search'),
-    },
-    {
-      id: 'liked-mix',
+      id: 'liked-card',
       title: 'Liked Songs',
-      desc: 'Every favorite track across all sources',
+      desc: 'All your favorited tracks across every source',
       variant: 'liked',
       sublabel: 'COLLECTION',
-      category: 'offline',
       onOpen: () => navigate('playlist', 'liked-songs'),
     },
-  ];
-
-  const discoverMore: ShelfCardItem[] = [
     {
-      id: 'bass-edm',
-      title: 'Bass & Club Energy',
-      desc: 'Best paired with the Bass Boost 5-band EQ preset',
-      variant: 'mix-amber',
-      sublabel: 'HIGH ENERGY',
-      category: 'music',
-      onOpen: () => navigate('search'),
-    },
-    {
-      id: 'youtube-bridge',
-      title: 'YouTube Song Bridge',
-      desc: 'Paste any YouTube music link straight into your queue',
-      variant: 'mix-rose',
-      sublabel: 'ON DEMAND',
-      category: 'charts',
-      onOpen: () => navigate('search'),
-    },
-    {
-      id: 'on-repeat',
-      title: 'On Repeat',
-      desc: 'The tracks you play most often in SonicVault',
-      variant: 'repeat',
-      sublabel: 'HEAVY ROTATION',
-      category: 'offline',
-      onOpen: () => navigate('playlist', 'heavy-rotation'),
-    },
-    {
-      id: 'recently-played',
-      title: 'Recently Played',
-      desc: 'Jump straight back into your last listening session',
-      variant: 'recent',
-      sublabel: 'HISTORY',
-      category: 'offline',
-      onOpen: () => navigate('playlist', 'recently-played'),
-    },
-    {
-      id: 'ambient-focus',
-      title: 'Deep Focus & Study',
-      desc: 'Lo-fi beats, acoustic loops & A–B study sections',
-      variant: 'mix-violet',
-      sublabel: 'FOCUS',
-      category: 'music',
+      id: 'search-card',
+      title: 'Discover Genres',
+      desc: 'Search Audius, Charts, Local Vault & YouTube',
+      variant: 'mix-indigo',
+      sublabel: 'EXPLORE',
       onOpen: () => navigate('search'),
     },
   ];
 
-  const filterShelf = (items: ShelfCardItem[]) =>
-    homeChip === 'all' ? items : items.filter((item) => item.category === homeChip);
-
-  const visibleMadeForYou = filterShelf(madeForYou);
-  const visibleDiscoverMore = filterShelf(discoverMore);
-
-  const renderShelf = (title: string, items: ShelfCardItem[], onShowAll: () => void) => {
-    if (items.length === 0) return null;
-    return (
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
-            {title}
-          </h2>
-          <button
-            type="button"
-            onClick={onShowAll}
-            className="text-xs font-bold text-[var(--text-secondary)] hover:underline"
+  const renderSkeletonShelf = (title: string) => (
+    <section className="space-y-3">
+      <div className="text-lg sm:text-xl font-extrabold text-white">{title}</div>
+      <div className="flex gap-3.5 overflow-x-auto pb-2 lg:grid lg:grid-cols-5">
+        {[1, 2, 3, 4, 5].map((i) => (
+          <div
+            key={i}
+            className="w-[148px] lg:w-auto shrink-0 p-3 rounded-lg bg-[var(--bg-card)] animate-pulse space-y-2.5"
           >
-            Show all
-          </button>
-        </div>
-
-        <div className="flex gap-3.5 overflow-x-auto pb-2 snap-x lg:grid lg:grid-cols-4 xl:grid-cols-5 lg:overflow-visible">
-          {items.map((card) => (
-            <div
-              key={card.id}
-              onClick={card.onOpen}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  card.onOpen();
-                }
-              }}
-              className="group w-[148px] lg:w-auto shrink-0 snap-start lg:p-3.5 lg:rounded-lg lg:bg-[var(--bg-card)] lg:hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-            >
-              <div className="relative aspect-square rounded-md overflow-hidden mb-2.5 shadow-lg">
-                <SonicArtwork
-                  variant={card.variant}
-                  label={card.title}
-                  sublabel={card.sublabel}
-                  size="md"
-                  className="w-full h-full"
-                />
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    togglePreviewPlaying();
-                  }}
-                  aria-label={`Play ${card.title}`}
-                  className="hidden lg:flex absolute bottom-2 right-2 w-12 h-12 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-black items-center justify-center shadow-xl opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all hover:scale-105"
-                >
-                  <Play className="w-5 h-5 fill-current ml-0.5" />
-                </button>
-              </div>
-
-              <div className="text-[13px] sm:text-sm font-bold text-white truncate">
-                {card.title}
-              </div>
-              <p className="text-xs text-[var(--text-secondary)] line-clamp-2 mt-0.5 leading-snug">
-                {card.desc}
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
-    );
-  };
+            <div className="aspect-square rounded-md bg-[#282828]" />
+            <div className="h-3.5 w-3/4 rounded bg-[#282828]" />
+            <div className="h-3 w-1/2 rounded bg-[#242424]" />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
 
   return (
     <div
       className={`space-y-6 -m-4 sm:-m-6 p-4 sm:p-6 bg-gradient-to-b ${activeChipConfig.headerTint} via-[#121212] to-[#121212] transition-colors duration-300`}
     >
-      {/* Mobile Header: SonicVault Avatar + Spotify-Green Active Filter Pills */}
+      {/* Mobile Header */}
       <MobileHeader>
         <div className="flex items-center gap-2 overflow-x-auto py-0.5">
           {HOME_CHIPS.map((chip) => {
@@ -292,25 +259,42 @@ export const HomeView: React.FC = () => {
       </MobileHeader>
 
       {/* Desktop Filter Pills */}
-      <div className="hidden lg:flex items-center gap-2">
-        {HOME_CHIPS.map((chip) => {
-          const active = homeChip === chip.id;
-          return (
-            <button
-              key={chip.id}
-              type="button"
-              onClick={() => setHomeChip(chip.id)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                active ? 'bg-white text-black' : 'bg-white/10 text-white hover:bg-white/20'
-              }`}
-            >
-              {chip.label}
-            </button>
-          );
-        })}
+      <div className="hidden lg:flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          {HOME_CHIPS.map((chip) => {
+            const active = homeChip === chip.id;
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => setHomeChip(chip.id)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                  active ? 'bg-white text-black' : 'bg-white/10 text-white hover:bg-white/20'
+                }`}
+              >
+                {chip.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setYtModalOpen(true)}
+          className="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-bold text-white transition-colors"
+        >
+          + Play YouTube URL
+        </button>
       </div>
 
-      {/* Spotify 2-Column Mobile Shortcut Grid */}
+      {offlineNotice && (
+        <div className="px-3.5 py-2 rounded-lg bg-[#242424] border border-white/10 flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+          <WifiOff className="w-4 h-4 text-amber-400 shrink-0" />
+          <span>Offline mode active — playing Offline Vault &amp; cached previews.</span>
+        </div>
+      )}
+
+      {/* Spotify 2-Column Shortcut Grid */}
       <section aria-label="Pinned and recent shortcuts">
         <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
           {quickTiles.map((pl) => (
@@ -328,11 +312,7 @@ export const HomeView: React.FC = () => {
               className="group flex items-center justify-between gap-2 h-14 pr-2 rounded-[4px] bg-white/10 hover:bg-white/20 active:bg-white/25 transition-colors cursor-pointer overflow-hidden"
             >
               <div className="flex items-center gap-2.5 min-w-0 h-full">
-                <SonicArtwork
-                  variant={pl.variant}
-                  size="sm"
-                  className="w-14 h-14 shrink-0"
-                />
+                <SonicArtwork variant={pl.variant} size="sm" className="w-14 h-14 shrink-0" />
                 <div className="min-w-0">
                   <div className="text-xs sm:text-sm font-bold text-white line-clamp-1 leading-tight">
                     {pl.name}
@@ -347,7 +327,8 @@ export const HomeView: React.FC = () => {
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  togglePreviewPlaying();
+                  const ids = getPlaylistTrackIds(pl.id);
+                  if (ids.length > 0) void playbackRouter.playQueueSelection(ids, ids[0]);
                 }}
                 aria-label={`Play ${pl.name}`}
                 className="hidden lg:flex w-10 h-10 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-black items-center justify-center opacity-0 group-hover:opacity-100 transition-all shadow-lg shrink-0 hover:scale-105"
@@ -359,8 +340,8 @@ export const HomeView: React.FC = () => {
         </div>
       </section>
 
-      {/* Live Vault Shelf (Appears automatically once the user imports tracks!) */}
-      {recentTracks.length > 0 && (
+      {/* Jump Back Into Your Offline Vault */}
+      {recentVaultTracks.length > 0 && (homeChip === 'all' || homeChip === 'offline') && (
         <section className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
@@ -375,24 +356,124 @@ export const HomeView: React.FC = () => {
             </button>
           </div>
           <div className="flex gap-3.5 overflow-x-auto pb-2 snap-x lg:grid lg:grid-cols-4 xl:grid-cols-5 lg:overflow-visible">
-            {recentTracks.slice(0, 5).map((track) => (
-              <RecentVaultCard
+            {recentVaultTracks.slice(0, 5).map((track) => (
+              <TrackShelfCard
                 key={track.id}
                 track={track}
-                onPlay={() =>
-                  void playbackRouter.playQueueSelection(
-                    recentTracks.map((t) => t.id),
-                    track.id
-                  )
-                }
+                onPlay={() => void playbackRouter.playTracksList(recentVaultTracks, track.id)}
               />
             ))}
           </div>
         </section>
       )}
 
-      {renderShelf('Made For You', visibleMadeForYou, () => navigate('charts'))}
-      {renderShelf('Explore SonicVault', visibleDiscoverMore, () => navigate('search'))}
+      {/* Live Trending Free on Audius */}
+      {(homeChip === 'all' || homeChip === 'music') &&
+        (loadingRemote ? (
+          renderSkeletonShelf('Trending Free on Audius')
+        ) : (
+          audiusTracks.length > 0 && (
+            <section className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
+                  Trending Free on Audius
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => navigate('search')}
+                  className="text-xs font-bold text-[var(--text-secondary)] hover:underline"
+                >
+                  Explore more
+                </button>
+              </div>
+              <div className="flex gap-3.5 overflow-x-auto pb-2 snap-x lg:grid lg:grid-cols-4 xl:grid-cols-5 lg:overflow-visible">
+                {audiusTracks.slice(0, 5).map((track) => (
+                  <TrackShelfCard
+                    key={track.id}
+                    track={track}
+                    onPlay={() => void playbackRouter.playTracksList(audiusTracks, track.id)}
+                  />
+                ))}
+              </div>
+            </section>
+          )
+        ))}
+
+      {/* Live Global Top Charts Snapshot */}
+      {(homeChip === 'all' || homeChip === 'charts') &&
+        (loadingRemote ? (
+          renderSkeletonShelf('Global Top Charts')
+        ) : (
+          chartTracks.length > 0 && (
+            <section className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
+                  Global Top Charts
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => navigate('charts')}
+                  className="text-xs font-bold text-[var(--text-secondary)] hover:underline"
+                >
+                  Show all 50
+                </button>
+              </div>
+              <div className="flex gap-3.5 overflow-x-auto pb-2 snap-x lg:grid lg:grid-cols-4 xl:grid-cols-5 lg:overflow-visible">
+                {chartTracks.slice(0, 5).map((track) => (
+                  <TrackShelfCard
+                    key={track.id}
+                    track={track}
+                    onPlay={() => void playbackRouter.playTracksList(chartTracks, track.id)}
+                    onResolveFull={() => setResolveTrack(track)}
+                  />
+                ))}
+              </div>
+            </section>
+          )
+        ))}
+
+      {/* Explore SonicVault Tools */}
+      <section className="space-y-3">
+        <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
+          Explore SonicVault
+        </h2>
+        <div className="flex gap-3.5 overflow-x-auto pb-2 snap-x lg:grid lg:grid-cols-4 xl:grid-cols-5 lg:overflow-visible">
+          {starterCards.map((card) => (
+            <div
+              key={card.id}
+              onClick={card.onOpen}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  card.onOpen();
+                }
+              }}
+              className="group w-[148px] lg:w-auto shrink-0 snap-start lg:p-3.5 lg:rounded-lg lg:bg-[var(--bg-card)] lg:hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+            >
+              <div className="relative aspect-square rounded-md overflow-hidden mb-2.5 shadow-lg">
+                <SonicArtwork
+                  variant={card.variant}
+                  label={card.title}
+                  sublabel={card.sublabel}
+                  size="md"
+                  className="w-full h-full"
+                />
+              </div>
+              <div className="text-[13px] sm:text-sm font-bold text-white truncate">
+                {card.title}
+              </div>
+              <p className="text-xs text-[var(--text-secondary)] line-clamp-2 mt-0.5 leading-snug">
+                {card.desc}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <AddYoutubeModal open={ytModalOpen} onClose={() => setYtModalOpen(false)} />
+      <ResolveFullTrackModal track={resolveTrack} onClose={() => setResolveTrack(null)} />
     </div>
   );
 };

@@ -1,6 +1,19 @@
 import React, { useState } from 'react';
-import { Database, HardDrive, Palette, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronUp,
+  Database,
+  Eye,
+  EyeOff,
+  HardDrive,
+  Palette,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+  Youtube,
+} from 'lucide-react';
 import { formatBytes } from '../../db/storageQuota';
+import { testYouTubeApiKey } from '../../services/youtubeService';
 import { useAudioFxStore } from '../../stores/useAudioFxStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useUiStore } from '../../stores/useUiStore';
@@ -19,7 +32,12 @@ export const SettingsView: React.FC = () => {
     runOrphanCleanup,
   } = useSettingsStore();
   const { crossfadeSec, setCrossfadeSec } = useAudioFxStore();
+
   const [maintenanceNote, setMaintenanceNote] = useState<string | null>(null);
+  const [ytKeyDraft, setYtKeyDraft] = useState(settings.youtubeApiKey);
+  const [showYtKey, setShowYtKey] = useState(false);
+  const [ytGuideOpen, setYtGuideOpen] = useState(false);
+  const [ytStatus, setYtStatus] = useState<string | null>(null);
 
   const handlePersistRequest = async () => {
     const granted = await enablePersistentStorage();
@@ -38,6 +56,21 @@ export const SettingsView: React.FC = () => {
   const handleClearCharts = async () => {
     await clearChartCache();
     setMaintenanceNote('Cleared cached remote chart responses.');
+  };
+
+  const handleSaveYtKey = async () => {
+    await updateSettings({ youtubeApiKey: ytKeyDraft.trim() });
+    setYtStatus(ytKeyDraft.trim() ? 'YouTube API key saved locally.' : 'YouTube API key cleared.');
+  };
+
+  const handleTestYtKey = async () => {
+    if (!ytKeyDraft.trim()) {
+      setYtStatus('Enter a YouTube Data API v3 key first.');
+      return;
+    }
+    setYtStatus('Testing key...');
+    const res = await testYouTubeApiKey(ytKeyDraft);
+    setYtStatus(res.message);
   };
 
   return (
@@ -131,6 +164,77 @@ export const SettingsView: React.FC = () => {
         </div>
       </section>
 
+      {/* Optional YouTube Data API v3 Key */}
+      <section className="p-5 rounded-lg bg-[var(--bg-card)] space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2 text-sm font-bold text-white">
+            <Youtube className="w-4 h-4 text-rose-400" />
+            <span>YouTube Search Key (Optional)</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setYtGuideOpen((o) => !o)}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)]"
+          >
+            <span>Free Setup Guide</span>
+            {ytGuideOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+
+        <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+          Pasting YouTube links works out of the box with zero API key. Add your own free Google Cloud{' '}
+          <strong>YouTube Data API v3</strong> key below if you also want in-app YouTube keyword search (stored only on your device).
+        </p>
+
+        {ytGuideOpen && (
+          <ol className="text-xs text-[var(--text-secondary)] space-y-1.5 list-decimal list-inside p-3 rounded bg-[#181818]">
+            <li>Open Google Cloud Console and create a free project.</li>
+            <li>Enable <strong>YouTube Data API v3</strong> under APIs &amp; Services.</li>
+            <li>Go to Credentials → Create Credentials → API Key.</li>
+            <li>Paste the key below and tap Test Key (10,000 free quota units/day).</li>
+          </ol>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 min-w-[200px]">
+            <input
+              type={showYtKey ? 'text' : 'password'}
+              value={ytKeyDraft}
+              onChange={(e) => setYtKeyDraft(e.target.value)}
+              placeholder="AIzaSy... (optional)"
+              aria-label="YouTube Data API v3 Key"
+              className="w-full pl-3 pr-10 py-2 rounded bg-[#242424] text-xs text-white font-mono-tabular outline-none focus:ring-1 focus:ring-white"
+            />
+            <button
+              type="button"
+              onClick={() => setShowYtKey((s) => !s)}
+              aria-label={showYtKey ? 'Hide API key' : 'Show API key'}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-secondary)] hover:text-white"
+            >
+              {showYtKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void handleSaveYtKey()}
+            className="px-4 py-2 rounded-full bg-white text-black text-xs font-bold"
+          >
+            Save Key
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleTestYtKey()}
+            className="px-4 py-2 rounded-full bg-[#242424] hover:bg-[#333] text-white text-xs font-semibold"
+          >
+            Test Key
+          </button>
+        </div>
+
+        {ytStatus && <div className="text-xs text-[var(--accent)] font-medium">{ytStatus}</div>}
+      </section>
+
       {/* IndexedDB Storage Quota & Maintenance */}
       <section className="p-5 rounded-lg bg-[var(--bg-card)] space-y-4">
         <div className="flex items-center justify-between">
@@ -213,8 +317,7 @@ export const SettingsView: React.FC = () => {
         <div>
           <h2 className="text-sm font-bold text-white">100% Free &amp; Local-First</h2>
           <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
-            All 10 IndexedDB object stores and 8 built-in EQ presets are active. Optional YouTube API key setup
-            and portable JSON backup/restore connect in Phases 5 and 7.
+            Portable JSON backup &amp; smart local folder relinking arrive in Phase 7.
           </p>
         </div>
       </section>

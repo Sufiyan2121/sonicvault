@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   BarChart3,
   ChevronLeft,
@@ -14,9 +14,17 @@ import { useUiStore } from '../../stores/useUiStore';
 import { SonicVaultLogo } from '../common/SonicVaultLogo';
 
 export const TopBar: React.FC = () => {
-  const { history, historyIndex, activeView, goBack, goForward, navigate } = useUiStore();
+  const {
+    history,
+    historyIndex,
+    activeView,
+    searchQuery,
+    goBack,
+    goForward,
+    navigate,
+    setSearchQuery,
+  } = useUiStore();
 
-  const [quickQuery, setQuickQuery] = useState('');
   const canGoBack = historyIndex > 0;
   const canGoForward = historyIndex < history.length - 1;
 
@@ -78,20 +86,20 @@ export const TopBar: React.FC = () => {
           <Search className="w-5 h-5 text-[var(--text-secondary)] shrink-0 mr-3" />
           <input
             type="text"
-            value={quickQuery}
+            value={searchQuery}
             onFocus={() => navigate('search')}
             onChange={(e) => {
-              setQuickQuery(e.target.value);
+              setSearchQuery(e.target.value);
               if (activeView !== 'search') navigate('search');
             }}
             placeholder="What do you want to play?"
             aria-label="What do you want to play?"
             className="w-full bg-transparent text-sm text-white placeholder:text-[var(--text-secondary)] outline-none"
           />
-          {quickQuery && (
+          {searchQuery && (
             <button
               type="button"
-              onClick={() => setQuickQuery('')}
+              onClick={() => setSearchQuery('')}
               aria-label="Clear search"
               className="p-1 text-[var(--text-secondary)] hover:text-white"
             >

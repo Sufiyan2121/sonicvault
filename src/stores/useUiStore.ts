@@ -21,6 +21,7 @@ interface UiState {
   libraryFilter: LibraryFilterChip;
   librarySearch: string;
   homeChip: HomeFilterChip;
+  searchQuery: string;
 
   rightDrawerOpen: boolean;
   activeRightTab: RightDrawerTab;
@@ -48,6 +49,7 @@ interface UiState {
   setLibraryFilter: (chip: LibraryFilterChip) => void;
   setLibrarySearch: (query: string) => void;
   setHomeChip: (chip: HomeFilterChip) => void;
+  setSearchQuery: (query: string) => void;
   toggleRightDrawer: (tab?: RightDrawerTab) => void;
   setActiveRightTab: (tab: RightDrawerTab) => void;
   setFullScreenOpen: (open: boolean) => void;
@@ -132,6 +134,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   libraryFilter: 'all',
   librarySearch: '',
   homeChip: 'all',
+  searchQuery: '',
 
   rightDrawerOpen: true,
   activeRightTab: 'now-playing',
@@ -196,6 +199,7 @@ export const useUiStore = create<UiState>((set, get) => ({
     set((s) => ({ libraryFilter: s.libraryFilter === chip ? 'all' : chip })),
   setLibrarySearch: (query) => set({ librarySearch: query }),
   setHomeChip: (chip) => set({ homeChip: chip }),
+  setSearchQuery: (query) => set({ searchQuery: query }),
 
   toggleRightDrawer: (tab) =>
     set((s) => {
