@@ -53,6 +53,10 @@ test('formatConverterError maps common yt-dlp errors to readable messages', () =
     formatConverterError('ERROR: Sign in to confirm you’re not a bot'),
     /bot check/i
   );
+  assert.match(
+    formatConverterError('WARNING: Unable to download API page: HTTP Error 403: Forbidden'),
+    /403 Forbidden/i
+  );
   assert.match(formatConverterError('ERROR: Private video'), /private or unavailable/i);
 });
 

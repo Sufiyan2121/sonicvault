@@ -65,6 +65,9 @@ export function formatConverterError(rawMessage) {
   if (lower.includes('sign in to confirm') || lower.includes('not a bot')) {
     return 'YouTube blocked this cloud IP with a bot check. Try again later or use a different track.';
   }
+  if (lower.includes('http error 403') || lower.includes('403: forbidden')) {
+    return 'YouTube returned HTTP 403 Forbidden to the Render cloud server IP. Cloud datacenter IPs are blocked by YouTube for stream extraction; try Audius/Open CC or run the converter from a residential machine.';
+  }
   if (lower.includes('private video') || lower.includes('video unavailable')) {
     return 'This YouTube video is private or unavailable.';
   }
