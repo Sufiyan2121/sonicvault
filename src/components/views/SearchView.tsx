@@ -3,6 +3,7 @@ import { Compass, Disc3, Loader2, Play, Search, X, Youtube } from 'lucide-react'
 import { playbackRouter } from '../../audio/PlaybackRouter';
 import { searchAudiusTracks } from '../../services/audiusService';
 import { searchItunesCatalog } from '../../services/chartsService';
+import { getGenreArtworkMap, type GenreArtworkMap } from '../../services/genreArtworkService';
 import {
   createYouTubeTrackFromUrl,
   parseYouTubeInput,
@@ -60,6 +61,17 @@ export const SearchView: React.FC = () => {
 
   const [ytModalOpen, setYtModalOpen] = useState(false);
   const [resolveTrack, setResolveTrack] = useState<Track | null>(null);
+  const [genreArt, setGenreArt] = useState<GenreArtworkMap>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    void getGenreArtworkMap().then((map) => {
+      if (!cancelled) setGenreArt(map);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const ytParsed = useMemo(() => parseYouTubeInput(query), [query]);
 
@@ -348,19 +360,30 @@ export const SearchView: React.FC = () => {
           <section className="space-y-3">
             <h2 className="text-base sm:text-lg font-extrabold text-white">Explore your genres</h2>
             <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
-              {EXPLORE_REELS.map((reel) => (
-                <button
-                  key={reel.tag}
-                  type="button"
-                  onClick={() => setQuery(reel.tag.replace('#', ''))}
-                  className={`relative h-40 sm:h-48 rounded-lg bg-gradient-to-b ${reel.gradient} border border-white/10 p-3 flex items-end text-left overflow-hidden`}
-                >
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
-                  <span className="relative z-10 text-xs sm:text-sm font-extrabold text-white leading-tight">
-                    {reel.tag}
-                  </span>
-                </button>
-              ))}
+              {EXPLORE_REELS.map((reel) => {
+                const art = genreArt[reel.tag];
+                return (
+                  <button
+                    key={reel.tag}
+                    type="button"
+                    onClick={() => setQuery(reel.tag.replace('#', ''))}
+                    className={`relative h-40 sm:h-48 rounded-lg bg-gradient-to-b ${reel.gradient} border border-white/10 p-3 flex items-end text-left overflow-hidden group`}
+                  >
+                    {art && (
+                      <img
+                        src={art}
+                        alt=""
+                        loading="lazy"
+                        className="absolute inset-0 w-full h-full object-cover opacity-80 group-hover:scale-105 transition-transform duration-300"
+                      />
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
+                    <span className="relative z-10 text-xs sm:text-sm font-extrabold text-white leading-tight drop-shadow">
+                      {reel.tag}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </section>
 
@@ -368,19 +391,28 @@ export const SearchView: React.FC = () => {
           <section className="space-y-3">
             <h2 className="text-base sm:text-lg font-extrabold text-white">Browse all</h2>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
-              {GENRE_TILES.map((tile) => (
-                <button
-                  key={tile.name}
-                  type="button"
-                  onClick={() => setQuery(tile.name)}
-                  className={`relative h-24 sm:h-32 p-3.5 sm:p-4 rounded-lg ${tile.color} text-left overflow-hidden hover:brightness-110 active:scale-[0.98] transition-all`}
-                >
-                  <span className="text-sm sm:text-lg font-extrabold text-white block max-w-[75%] leading-snug">
-                    {tile.name}
-                  </span>
-                  <span className="absolute -right-3 -bottom-2 w-16 h-16 sm:w-20 sm:h-20 rounded bg-black/25 rotate-[25deg] shadow-2xl border border-white/10" />
-                </button>
-              ))}
+              {GENRE_TILES.map((tile) => {
+                const art = genreArt[tile.name];
+                return (
+                  <button
+                    key={tile.name}
+                    type="button"
+                    onClick={() => setQuery(tile.name)}
+                    className={`relative h-24 sm:h-32 p-3.5 sm:p-4 rounded-lg ${tile.color} text-left overflow-hidden hover:brightness-110 active:scale-[0.98] transition-all`}
+                  >
+                    <span className="relative z-10 text-sm sm:text-lg font-extrabold text-white block max-w-[70%] leading-snug drop-shadow">
+                      {tile.name}
+                    </span>
+                    <div className="absolute -right-3 -bottom-2 w-16 h-16 sm:w-20 sm:h-20 rounded bg-black/30 rotate-[25deg] shadow-2xl border border-white/15 overflow-hidden flex items-center justify-center">
+                      {art ? (
+                        <img src={art} alt="" loading="lazy" className="w-full h-full object-cover" />
+                      ) : (
+                        <Disc3 className="w-8 h-8 text-white/40" />
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </section>
         </div>

@@ -13,9 +13,9 @@ import {
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { LibraryFilterChip } from '../../types/shell';
-import { getVariantForPlaylistId, SonicArtwork } from '../common/SonicArtwork';
 import { MobileHeader } from '../layout/MobileHeader';
 import { CreatePlaylistModal } from '../library/CreatePlaylistModal';
+import { PlaylistCoverMosaic } from '../library/PlaylistCoverMosaic';
 
 type ExtendedChip = Exclude<LibraryFilterChip, 'all'> | 'artists';
 type SortMode = 'recents' | 'alpha' | 'tracks';
@@ -55,27 +55,30 @@ export const MobileLibraryView: React.FC = () => {
     const base =
       dbPlaylists.length > 0
         ? dbPlaylists.map((pl) => {
-            const count = getPlaylistTrackIds(pl.id).length;
+            const trackIds = getPlaylistTrackIds(pl.id);
+            const count = trackIds.length;
             const category: 'playlists' | 'offline' | 'charts' =
               pl.id === 'offline-ready' ? 'offline' : 'playlists';
             return {
               id: pl.id,
               name: pl.name,
               count,
+              trackIds,
+              isSmart: pl.isSmart,
               subtitle: `${pl.isSmart ? 'Smart' : 'Playlist'} • ${count} ${count === 1 ? 'song' : 'songs'}`,
               isPinned: pl.isPinned,
               category,
-              variant: getVariantForPlaylistId(pl.id),
             };
           })
         : fallbackPlaylists.map((pl) => ({
             id: pl.id,
             name: pl.name,
             count: pl.trackCount,
+            trackIds: [] as string[],
+            isSmart: Boolean(pl.isSmart),
             subtitle: pl.subtitle,
             isPinned: Boolean(pl.isPinned),
             category: pl.category,
-            variant: getVariantForPlaylistId(pl.id),
           }));
 
     const filtered = base.filter((pl) => {
@@ -248,8 +251,11 @@ export const MobileLibraryView: React.FC = () => {
               onClick={() => navigate('playlist', pl.id)}
               className="text-left space-y-1.5 active:scale-95 transition-transform"
             >
-              <SonicArtwork
-                variant={pl.variant}
+              <PlaylistCoverMosaic
+                playlistId={pl.id}
+                name={pl.name}
+                isSmart={pl.isSmart}
+                trackIds={pl.trackIds}
                 size="sm"
                 className="w-full aspect-square rounded-md"
               />
@@ -270,8 +276,11 @@ export const MobileLibraryView: React.FC = () => {
               onClick={() => navigate('playlist', pl.id)}
               className="w-full flex items-center gap-3.5 py-1.5 text-left active:bg-white/5 rounded-md"
             >
-              <SonicArtwork
-                variant={pl.variant}
+              <PlaylistCoverMosaic
+                playlistId={pl.id}
+                name={pl.name}
+                isSmart={pl.isSmart}
+                trackIds={pl.trackIds}
                 size="sm"
                 className="w-16 h-16 rounded-md shrink-0"
               />

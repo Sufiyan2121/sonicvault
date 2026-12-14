@@ -11,13 +11,10 @@ import { useUiStore } from '../../stores/useUiStore';
 import type { Track } from '../../types/music';
 import type { HomeFilterChip } from '../../types/shell';
 import { useTrackArtworkUrl } from '../../utils/artworkCache';
-import {
-  getVariantForPlaylistId,
-  SonicArtwork,
-  type CoverVariant,
-} from '../common/SonicArtwork';
+import { type CoverVariant } from '../common/SonicArtwork';
 import { MobileHeader } from '../layout/MobileHeader';
 import { AddYoutubeModal } from '../library/AddYoutubeModal';
+import { PlaylistCoverMosaic } from '../library/PlaylistCoverMosaic';
 import { ResolveFullTrackModal } from '../library/ResolveFullTrackModal';
 
 const HOME_CHIPS: { id: HomeFilterChip; label: string; headerTint: string }[] = [
@@ -151,66 +148,99 @@ export const HomeView: React.FC = () => {
 
   const quickTiles = (
     dbPlaylists.length > 0
-      ? dbPlaylists.map((p) => ({
-          id: p.id,
-          name: p.name,
-          count: getPlaylistTrackIds(p.id).length,
-          variant: getVariantForPlaylistId(p.id),
-        }))
+      ? dbPlaylists.map((p) => {
+          const trackIds = getPlaylistTrackIds(p.id);
+          return {
+            id: p.id,
+            name: p.name,
+            isSmart: p.isSmart,
+            trackIds,
+            count: trackIds.length,
+          };
+        })
       : fallbackPlaylists.map((p) => ({
           id: p.id,
           name: p.name,
+          isSmart: Boolean(p.isSmart),
+          trackIds: [] as string[],
           count: p.trackCount,
-          variant: getVariantForPlaylistId(p.id),
         }))
   ).slice(0, 6);
 
+  const ytTrackIds = trackOrder
+    .filter((id) => tracksById[id]?.sourceType === 'youtube')
+    .slice(0, 4);
+
   const starterCards: {
     id: string;
+    playlistId: string;
     title: string;
     desc: string;
     variant: CoverVariant;
     sublabel: string;
+    trackIds: string[];
+    overrideArtUrls?: string[];
     onOpen: () => void;
   }[] = [
     {
       id: 'yt-mode',
+      playlistId: 'mix-rose',
       title: 'Play from YouTube',
       desc: 'Paste any YouTube song link into your queue',
       variant: 'mix-rose',
       sublabel: 'YOUTUBE MODE',
+      trackIds: ytTrackIds,
+      overrideArtUrls: ytTrackIds
+        .map((id) => tracksById[id]?.artworkUrl)
+        .filter((u): u is string => Boolean(u)),
       onOpen: () => setYtModalOpen(true),
     },
     {
       id: 'vault-card',
+      playlistId: 'offline-ready',
       title: 'Offline Vault',
       desc: 'Import MP3, FLAC, M4A & WAV for airplane mode',
       variant: 'vault',
       sublabel: 'LOCAL STORAGE',
+      trackIds: recentVaultTracks.map((t) => t.id),
       onOpen: () => navigate('library'),
     },
     {
       id: 'charts-card',
+      playlistId: 'global-top-50',
       title: 'Top 50 — Global',
       desc: 'Live mainstream charts with Full Track bridge',
       variant: 'charts',
       sublabel: 'REAL-TIME',
+      trackIds: [],
+      overrideArtUrls: chartTracks
+        .slice(0, 4)
+        .map((t) => t.artworkUrl)
+        .filter((u): u is string => Boolean(u)),
       onOpen: () => navigate('charts'),
     },
     {
       id: 'liked-card',
+      playlistId: 'liked-songs',
       title: 'Liked Songs',
       desc: 'All your favorited tracks across every source',
       variant: 'liked',
       sublabel: 'COLLECTION',
+      trackIds: getPlaylistTrackIds('liked-songs'),
       onOpen: () => navigate('playlist', 'liked-songs'),
     },
     {
       id: 'search-card',
+      playlistId: 'mix-indigo',
       title: 'Discover Genres',
       desc: 'Search Audius, Charts, Local Vault & YouTube',
       variant: 'mix-indigo',
       sublabel: 'EXPLORE',
+      trackIds: [],
+      overrideArtUrls: audiusTracks
+        .slice(0, 4)
+        .map((t) => t.artworkUrl)
+        .filter((u): u is string => Boolean(u)),
       onOpen: () => navigate('search'),
     },
   ];
@@ -312,7 +342,14 @@ export const HomeView: React.FC = () => {
               className="group flex items-center justify-between gap-2 h-14 pr-2 rounded-[4px] bg-white/10 hover:bg-white/20 active:bg-white/25 transition-colors cursor-pointer overflow-hidden"
             >
               <div className="flex items-center gap-2.5 min-w-0 h-full">
-                <SonicArtwork variant={pl.variant} size="sm" className="w-14 h-14 shrink-0" />
+                <PlaylistCoverMosaic
+                  playlistId={pl.id}
+                  name={pl.name}
+                  isSmart={pl.isSmart}
+                  trackIds={pl.trackIds}
+                  size="sm"
+                  className="w-14 h-14 shrink-0"
+                />
                 <div className="min-w-0">
                   <div className="text-xs sm:text-sm font-bold text-white line-clamp-1 leading-tight">
                     {pl.name}
@@ -453,9 +490,12 @@ export const HomeView: React.FC = () => {
               className="group w-[148px] lg:w-auto shrink-0 snap-start lg:p-3.5 lg:rounded-lg lg:bg-[var(--bg-card)] lg:hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
             >
               <div className="relative aspect-square rounded-md overflow-hidden mb-2.5 shadow-lg">
-                <SonicArtwork
-                  variant={card.variant}
-                  label={card.title}
+                <PlaylistCoverMosaic
+                  playlistId={card.playlistId}
+                  name={card.title}
+                  isSmart={false}
+                  trackIds={card.trackIds}
+                  overrideArtUrls={card.overrideArtUrls}
                   sublabel={card.sublabel}
                   size="md"
                   className="w-full h-full"

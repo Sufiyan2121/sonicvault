@@ -94,7 +94,7 @@ export const TopBar: React.FC = () => {
             }}
             placeholder="What do you want to play?"
             aria-label="What do you want to play?"
-            className="w-full bg-transparent text-sm text-white placeholder:text-[var(--text-secondary)] outline-none"
+            className="w-full bg-transparent text-sm text-white placeholder:text-[var(--text-secondary)] outline-none focus:outline-none focus-visible:outline-none border-none"
           />
           {searchQuery && (
             <button

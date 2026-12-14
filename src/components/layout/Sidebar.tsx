@@ -14,8 +14,8 @@ import { playbackRouter } from '../../audio/PlaybackRouter';
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { LibraryFilterChip } from '../../types/shell';
-import { getVariantForPlaylistId, SonicArtwork } from '../common/SonicArtwork';
 import { CreatePlaylistModal } from '../library/CreatePlaylistModal';
+import { PlaylistCoverMosaic } from '../library/PlaylistCoverMosaic';
 
 const FILTER_CHIPS: { id: Exclude<LibraryFilterChip, 'all'>; label: string }[] = [
   { id: 'playlists', label: 'Playlists' },
@@ -75,7 +75,8 @@ export const Sidebar: React.FC = () => {
   const sidebarItems =
     dbPlaylists.length > 0
       ? dbPlaylists.map((pl) => {
-          const count = getPlaylistTrackIds(pl.id).length;
+          const trackIds = getPlaylistTrackIds(pl.id);
+          const count = trackIds.length;
           const category: 'playlists' | 'offline' | 'charts' =
             pl.id === 'offline-ready' ? 'offline' : 'playlists';
           return {
@@ -83,11 +84,17 @@ export const Sidebar: React.FC = () => {
             name: pl.name,
             subtitle: `${pl.isSmart ? 'Smart' : 'Playlist'} • ${count} ${count === 1 ? 'song' : 'songs'}`,
             isPinned: pl.isPinned,
+            isSmart: pl.isSmart,
+            trackIds,
             category,
             gradient: pl.gradient ?? 'from-[#1db954] to-[#121212]',
           };
         })
-      : fallbackPlaylists;
+      : fallbackPlaylists.map((pl) => ({
+          ...pl,
+          isSmart: Boolean(pl.isSmart),
+          trackIds: [] as string[],
+        }));
 
   const filteredPlaylists = sidebarItems.filter((pl) => {
     const matchesChip = libraryFilter === 'all' || pl.category === libraryFilter;
@@ -262,8 +269,11 @@ export const Sidebar: React.FC = () => {
             >
               {/* 48x48 Square Rounded Artwork with Hover Play */}
               <div className="relative w-12 h-12 rounded-md shrink-0 overflow-hidden">
-                <SonicArtwork
-                  variant={getVariantForPlaylistId(pl.id)}
+                <PlaylistCoverMosaic
+                  playlistId={pl.id}
+                  name={pl.name}
+                  isSmart={pl.isSmart}
+                  trackIds={pl.trackIds}
                   size="sm"
                   className="w-12 h-12"
                 />
