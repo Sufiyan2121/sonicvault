@@ -11,7 +11,7 @@ import {
   getTopCharts,
   upscaleItunesArtwork,
 } from '../services/chartsService';
-import { parseYouTubeInput } from '../services/youtubeService';
+import { getYouTubeWatchUrl, parseYouTubeInput } from '../services/youtubeService';
 import { useLibraryStore } from '../stores/useLibraryStore';
 import type { Track } from '../types/music';
 
@@ -53,6 +53,7 @@ describe('Phase 5: Audius, Global Charts & YouTube Services', () => {
       videoId: null,
       playlistId: null,
     });
+    expect(getYouTubeWatchUrl('dQw4w9WgXcQ')).toBe('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
   });
 
   it('maps Audius tracks and upscales iTunes artwork cleanly', () => {

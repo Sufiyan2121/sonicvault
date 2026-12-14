@@ -1,6 +1,37 @@
 import { useLibraryStore } from '../stores/useLibraryStore';
+import { useToastStore } from '../stores/useToastStore';
 import type { Track } from '../types/music';
 import { decodeHtmlEntities } from '../utils/trackMatching';
+
+export function getYouTubeWatchUrl(videoId: string): string {
+  return `https://www.youtube.com/watch?v=${encodeURIComponent(videoId.trim())}`;
+}
+
+export async function copyYouTubeTrackLink(track: Pick<Track, 'sourceType' | 'sourceId' | 'title'>): Promise<boolean> {
+  if (track.sourceType !== 'youtube' || !track.sourceId) return false;
+  const watchUrl = getYouTubeWatchUrl(track.sourceId);
+
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(watchUrl);
+    } else if (typeof document !== 'undefined') {
+      const textarea = document.createElement('textarea');
+      textarea.value = watchUrl;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+    useToastStore.getState().pushToast(`Copied YouTube link: ${watchUrl}`, 'success');
+    return true;
+  } catch {
+    useToastStore.getState().pushToast(`YouTube link: ${watchUrl}`, 'info', 6000);
+    return false;
+  }
+}
 
 export interface ParsedYouTubeInput {
   videoId: string | null;

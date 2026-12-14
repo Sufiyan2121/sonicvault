@@ -1,6 +1,7 @@
 import React from 'react';
-import { Check, Disc3, ListOrdered, Maximize2, Mic2, Sliders, X } from 'lucide-react';
+import { Check, Copy, Disc3, ListOrdered, Maximize2, Mic2, Sliders, X } from 'lucide-react';
 import { playbackRouter } from '../../audio/PlaybackRouter';
+import { copyYouTubeTrackLink } from '../../services/youtubeService';
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { usePlayerStore } from '../../stores/usePlayerStore';
 import { useUiStore } from '../../stores/useUiStore';
@@ -125,11 +126,23 @@ export const RightDrawer: React.FC = () => {
                   {currentTrack ? currentTrack.artist : 'Pick any song • Ad-free'}
                 </p>
                 {currentTrack && (
-                  <span className="inline-block mt-1.5 px-2 py-0.5 rounded bg-[#242424] text-[10px] font-mono-tabular font-semibold text-[var(--accent)]">
-                    {currentTrack.sourceType.toUpperCase()}
-                    {currentTrack.fileFormat ? ` • ${currentTrack.fileFormat}` : ''}
-                    {currentTrack.bitrateKbps ? ` • ${currentTrack.bitrateKbps}k` : ''}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                    <span className="inline-block px-2 py-0.5 rounded bg-[#242424] text-[10px] font-mono-tabular font-semibold text-[var(--accent)]">
+                      {currentTrack.sourceType.toUpperCase()}
+                      {currentTrack.fileFormat ? ` • ${currentTrack.fileFormat}` : ''}
+                      {currentTrack.bitrateKbps ? ` • ${currentTrack.bitrateKbps}k` : ''}
+                    </span>
+                    {currentTrack.sourceType === 'youtube' && (
+                      <button
+                        type="button"
+                        onClick={() => void copyYouTubeTrackLink(currentTrack)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[10px] font-semibold text-white"
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>Copy Link</span>
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
 

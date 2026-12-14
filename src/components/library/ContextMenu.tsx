@@ -1,6 +1,8 @@
 import React, { useEffect } from 'react';
 import {
+  Copy,
   Download,
+  ExternalLink,
   Heart,
   Link2,
   ListEnd,
@@ -17,6 +19,7 @@ import {
   downloadTrackForOffline,
   removeOfflineTrackCopy,
 } from '../../services/offlineDownloadService';
+import { copyYouTubeTrackLink, getYouTubeWatchUrl } from '../../services/youtubeService';
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { usePlayerStore } from '../../stores/usePlayerStore';
 import { useToastStore } from '../../stores/useToastStore';
@@ -158,6 +161,34 @@ export const TrackContextMenu: React.FC<TrackContextMenuProps> = ({
             <Download className="w-4 h-4 text-[var(--accent)]" />
             <span>{track.isOfflineReady ? 'Remove Offline Copy' : 'Save for Offline'}</span>
           </button>
+        )}
+
+        {track.sourceType === 'youtube' && (
+          <>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                void copyYouTubeTrackLink(track);
+                onClose();
+              }}
+              className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-white/10 text-left"
+            >
+              <Copy className="w-4 h-4 text-rose-300" />
+              <span>Copy YouTube Link</span>
+            </button>
+            <a
+              href={getYouTubeWatchUrl(track.sourceId)}
+              target="_blank"
+              rel="noreferrer"
+              onClick={onClose}
+              role="menuitem"
+              className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-white/10 text-left"
+            >
+              <ExternalLink className="w-4 h-4 text-rose-300" />
+              <span>Open on YouTube</span>
+            </a>
+          </>
         )}
 
         {onResolveFull && (

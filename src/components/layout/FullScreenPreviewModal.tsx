@@ -3,6 +3,7 @@ import {
   Activity,
   Check,
   ChevronDown,
+  Copy,
   Disc3,
   ListOrdered,
   Loader2,
@@ -17,6 +18,7 @@ import {
   Sliders,
 } from 'lucide-react';
 import { playbackRouter } from '../../audio/PlaybackRouter';
+import { copyYouTubeTrackLink } from '../../services/youtubeService';
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { usePlayerStore } from '../../stores/usePlayerStore';
 import { useUiStore } from '../../stores/useUiStore';
@@ -171,22 +173,35 @@ export const FullScreenPreviewModal: React.FC = () => {
             </div>
 
             {currentTrack && (
-              <button
-                type="button"
-                onClick={() => void toggleLikeTrack(currentTrack.id)}
-                aria-label="Like track"
-                className="w-11 h-11 flex items-center justify-center shrink-0"
-              >
-                <span
-                  className={`w-7 h-7 rounded-full flex items-center justify-center ${
-                    currentTrack.isLiked
-                      ? 'bg-[var(--accent)] text-black'
-                      : 'border-2 border-white/75 text-transparent'
-                  }`}
+              <div className="flex items-center gap-1 shrink-0">
+                {currentTrack.sourceType === 'youtube' && (
+                  <button
+                    type="button"
+                    onClick={() => void copyYouTubeTrackLink(currentTrack)}
+                    aria-label="Copy YouTube link"
+                    title="Copy YouTube link"
+                    className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white"
+                  >
+                    <Copy className="w-4 h-4" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void toggleLikeTrack(currentTrack.id)}
+                  aria-label="Like track"
+                  className="w-11 h-11 flex items-center justify-center shrink-0"
                 >
-                  <Check className="w-4 h-4 stroke-[3]" />
-                </span>
-              </button>
+                  <span
+                    className={`w-7 h-7 rounded-full flex items-center justify-center ${
+                      currentTrack.isLiked
+                        ? 'bg-[var(--accent)] text-black'
+                        : 'border-2 border-white/75 text-transparent'
+                    }`}
+                  >
+                    <Check className="w-4 h-4 stroke-[3]" />
+                  </span>
+                </button>
+              </div>
             )}
           </div>
 

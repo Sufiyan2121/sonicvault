@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Copy,
   Disc3,
   Download,
   ExternalLink,
@@ -13,7 +14,11 @@ import { playbackRouter } from '../../audio/PlaybackRouter';
 import { searchArchiveMusic } from '../../services/archiveService';
 import { findFullVersionForTrack, type FullTrackResolution } from '../../services/chartsService';
 import { downloadTrackForOffline } from '../../services/offlineDownloadService';
-import { createYouTubeTrackFromUrl, searchYouTubeWithKey } from '../../services/youtubeService';
+import {
+  copyYouTubeTrackLink,
+  createYouTubeTrackFromUrl,
+  searchYouTubeWithKey,
+} from '../../services/youtubeService';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import type { Track } from '../../types/music';
 import { buildCleanSongQuery } from '../../utils/trackMatching';
@@ -271,20 +276,40 @@ export const ResolveFullTrackModal: React.FC<ResolveFullTrackModalProps> = ({
                   YouTube Stream Matches
                 </div>
                 {ytMatches.map((m) => (
-                  <button
+                  <div
                     key={m.id}
-                    type="button"
-                    onClick={() => void handlePlay(m)}
-                    className="w-full p-2.5 rounded-lg bg-[#181818] hover:bg-[#333] flex items-center justify-between text-left"
+                    className="w-full p-2.5 rounded-lg bg-[#181818] hover:bg-[#333] flex items-center justify-between gap-2"
                   >
-                    <div className="min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => void handlePlay(m)}
+                      className="flex-1 min-w-0 text-left"
+                    >
                       <div className="text-xs font-bold text-white truncate">{m.title}</div>
                       <div className="text-[11px] text-[var(--text-secondary)] truncate">
                         {m.artist}
                       </div>
+                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void copyYouTubeTrackLink(m)}
+                        title="Copy YouTube link"
+                        aria-label={`Copy YouTube link for ${m.title}`}
+                        className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handlePlay(m)}
+                        aria-label={`Play ${m.title} on YouTube`}
+                        className="p-1.5 rounded-full bg-rose-500 text-white"
+                      >
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                      </button>
                     </div>
-                    <Play className="w-4 h-4 text-rose-400 fill-current shrink-0" />
-                  </button>
+                  </div>
                 ))}
               </div>
             )}

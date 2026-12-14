@@ -3,6 +3,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   Check,
   Clock,
+  Copy,
   Disc3,
   Download,
   Link2,
@@ -18,6 +19,7 @@ import {
   downloadTrackForOffline,
   removeOfflineTrackCopy,
 } from '../../services/offlineDownloadService';
+import { copyYouTubeTrackLink } from '../../services/youtubeService';
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { usePlayerStore } from '../../stores/usePlayerStore';
 import { useToastStore } from '../../stores/useToastStore';
@@ -182,6 +184,18 @@ const TrackRow: React.FC<TrackRowProps> = ({
             className="p-1.5 text-[var(--accent)] hover:text-white transition-colors"
           >
             <Sparkles className="w-3.5 h-3.5" />
+          </button>
+        )}
+
+        {track.sourceType === 'youtube' && (
+          <button
+            type="button"
+            onClick={() => void copyYouTubeTrackLink(track)}
+            title="Copy YouTube link"
+            aria-label={`Copy YouTube link for ${track.title}`}
+            className="p-1.5 text-[var(--text-secondary)] hover:text-white sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
+          >
+            <Copy className="w-3.5 h-3.5" />
           </button>
         )}
 
