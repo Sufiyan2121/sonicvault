@@ -10,7 +10,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   && chmod a+rx /usr/local/bin/qjs \
   && qjs -e "console.log('quickjs ok')" \
   && pip3 install --no-cache-dir --break-system-packages -U "yt-dlp[default]" \
-  && printf -- "--js-runtimes quickjs:/usr/local/bin/qjs\n" > /etc/yt-dlp.conf \
+  && printf -- "--js-runtimes quickjs:/usr/local/bin/qjs\n--force-ipv4\n" > /etc/yt-dlp.conf \
   && yt-dlp --version \
   && ffmpeg -version \
   && apt-get purge -y curl \

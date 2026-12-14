@@ -78,7 +78,7 @@ export function formatConverterError(rawMessage) {
     .split('\n')
     .map((l) => l.replace(/;\s*please report this issue on.*$/i, '').trim())
     .filter(Boolean);
-  return cleanedLines.slice(-2).join(' | ').slice(0, 260) || 'Conversion failed.';
+  return cleanedLines.slice(-4).join(' | ').slice(0, 400) || 'Conversion failed.';
 }
 
 export async function getBinaryHealth({ ytdlpBin = 'yt-dlp', ffmpegBin = 'ffmpeg' } = {}) {
@@ -337,7 +337,7 @@ export class ConverterJobManager {
 
       const { stdout: infoRaw } = await runCapture(
         this.ytdlpBin,
-        ['--dump-single-json', '--no-playlist', '--no-warnings', '--socket-timeout', '20', job.watchUrl],
+        ['--dump-single-json', '--no-playlist', '--socket-timeout', '15', job.watchUrl],
         90_000
       );
 
