@@ -1,29 +1,41 @@
 import React from 'react';
+import { Menu, Settings } from 'lucide-react';
 import { useUiStore } from '../../stores/useUiStore';
 import { SonicVaultLogo } from '../common/SonicVaultLogo';
 
 interface MobileHeaderProps {
   title?: string;
   rightSlot?: React.ReactNode;
+  hideSettingsButton?: boolean;
   children?: React.ReactNode;
 }
 
 /**
- * Spotify Mobile top header bar (< lg): left circular SonicVault avatar opens profile drawer.
+ * Spotify Mobile top header bar (< lg): left SonicVault menu button opens full drawer,
+ * right area renders view actions plus a constant 1-tap Settings gear button.
  */
-export const MobileHeader: React.FC<MobileHeaderProps> = ({ title, rightSlot, children }) => {
-  const setMobileDrawerOpen = useUiStore((s) => s.setMobileDrawerOpen);
+export const MobileHeader: React.FC<MobileHeaderProps> = ({
+  title,
+  rightSlot,
+  hideSettingsButton = false,
+  children,
+}) => {
+  const { activeView, setMobileDrawerOpen, navigate } = useUiStore();
 
   return (
     <div className="lg:hidden flex items-center justify-between gap-2 pb-3">
-      <div className="flex items-center gap-3 min-w-0 flex-1">
+      <div className="flex items-center gap-2.5 min-w-0 flex-1">
         <button
           type="button"
           onClick={() => setMobileDrawerOpen(true)}
           aria-label="Open SonicVault menu"
-          className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 active:scale-95 transition-transform"
+          title="Menu"
+          className="relative flex items-center justify-center rounded-full shrink-0 active:scale-95 transition-transform"
         >
           <SonicVaultLogo className="w-8 h-8" />
+          <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#242424] border border-black flex items-center justify-center">
+            <Menu className="w-2.5 h-2.5 text-white" />
+          </span>
         </button>
 
         {title && (
@@ -33,7 +45,24 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({ title, rightSlot, ch
         {children}
       </div>
 
-      {rightSlot && <div className="flex items-center gap-1 shrink-0">{rightSlot}</div>}
+      <div className="flex items-center gap-0.5 shrink-0">
+        {rightSlot}
+        {!hideSettingsButton && (
+          <button
+            type="button"
+            onClick={() => navigate('settings')}
+            aria-label="Settings"
+            title="Settings"
+            className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${
+              activeView === 'settings'
+                ? 'text-[var(--accent)] bg-white/10'
+                : 'text-white hover:bg-white/10'
+            }`}
+          >
+            <Settings className="w-5 h-5" />
+          </button>
+        )}
+      </div>
     </div>
   );
 };

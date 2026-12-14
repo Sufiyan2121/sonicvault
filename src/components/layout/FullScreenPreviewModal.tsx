@@ -30,7 +30,7 @@ import { VisualizerCanvas } from '../player/VisualizerCanvas';
 type OverlayTab = 'player' | 'visualizer' | 'lyrics' | 'audio-fx' | 'queue';
 
 export const FullScreenPreviewModal: React.FC = () => {
-  const { fullScreenOpen, setFullScreenOpen } = useUiStore();
+  const { fullScreenOpen, fullScreenTab, setFullScreenOpen } = useUiStore();
 
   const status = usePlayerStore((s) => s.status);
   const currentTrackId = usePlayerStore((s) => s.currentTrackId);
@@ -45,19 +45,20 @@ export const FullScreenPreviewModal: React.FC = () => {
   const toggleLikeTrack = useLibraryStore((s) => s.toggleLikeTrack);
 
   const artUrl = useTrackArtworkUrl(currentTrack?.id ?? null, currentTrack?.artworkUrl);
-  const [panel, setPanel] = useState<OverlayTab>('player');
+  const [panel, setPanel] = useState<OverlayTab>(fullScreenTab);
 
   useEffect(() => {
     if (!fullScreenOpen) {
       setPanel('player');
       return;
     }
+    setPanel(fullScreenTab);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setFullScreenOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [fullScreenOpen, setFullScreenOpen]);
+  }, [fullScreenOpen, fullScreenTab, setFullScreenOpen]);
 
   if (!fullScreenOpen) return null;
 

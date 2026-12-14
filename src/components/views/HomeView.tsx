@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Disc3, Download, Play, Sparkles, WifiOff } from 'lucide-react';
+import { BarChart3, Disc3, Download, Play, Sparkles, WifiOff, Youtube } from 'lucide-react';
 import { playbackRouter } from '../../audio/PlaybackRouter';
 import {
   downloadAudiusTrackForOffline,
@@ -13,7 +13,6 @@ import type { HomeFilterChip } from '../../types/shell';
 import { useTrackArtworkUrl } from '../../utils/artworkCache';
 import { type CoverVariant } from '../common/SonicArtwork';
 import { MobileHeader } from '../layout/MobileHeader';
-import { AddYoutubeModal } from '../library/AddYoutubeModal';
 import { PlaylistCoverMosaic } from '../library/PlaylistCoverMosaic';
 import { ResolveFullTrackModal } from '../library/ResolveFullTrackModal';
 
@@ -30,6 +29,11 @@ const TrackShelfCard: React.FC<{
   onResolveFull?: () => void;
 }> = ({ track, onPlay, onResolveFull }) => {
   const artUrl = useTrackArtworkUrl(track.id, track.artworkUrl);
+  const [artFailed, setArtFailed] = useState(false);
+
+  useEffect(() => {
+    setArtFailed(false);
+  }, [artUrl]);
 
   return (
     <div
@@ -45,8 +49,14 @@ const TrackShelfCard: React.FC<{
       className="group w-[148px] lg:w-auto shrink-0 snap-start lg:p-3.5 lg:rounded-lg lg:bg-[var(--bg-card)] lg:hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
     >
       <div className="relative aspect-square rounded-md bg-[#282828] flex items-center justify-center mb-2.5 shadow-lg overflow-hidden">
-        {artUrl ? (
-          <img src={artUrl} alt="" loading="lazy" className="w-full h-full object-cover" />
+        {artUrl && !artFailed ? (
+          <img
+            src={artUrl}
+            alt=""
+            loading="lazy"
+            onError={() => setArtFailed(true)}
+            className="w-full h-full object-cover"
+          />
         ) : (
           <Disc3 className="w-11 h-11 text-[var(--accent)]" />
         )}
@@ -102,7 +112,13 @@ const TrackShelfCard: React.FC<{
 };
 
 export const HomeView: React.FC = () => {
-  const { navigate, playlists: fallbackPlaylists, homeChip, setHomeChip } = useUiStore();
+  const {
+    navigate,
+    playlists: fallbackPlaylists,
+    homeChip,
+    setHomeChip,
+    setYoutubeModalOpen,
+  } = useUiStore();
   const dbPlaylists = useLibraryStore((s) => s.playlists);
   const tracksById = useLibraryStore((s) => s.tracksById);
   const trackOrder = useLibraryStore((s) => s.trackOrder);
@@ -112,7 +128,6 @@ export const HomeView: React.FC = () => {
   const [chartTracks, setChartTracks] = useState<Track[]>([]);
   const [loadingRemote, setLoadingRemote] = useState(true);
   const [offlineNotice, setOfflineNotice] = useState(false);
-  const [ytModalOpen, setYtModalOpen] = useState(false);
   const [resolveTrack, setResolveTrack] = useState<Track | null>(null);
 
   useEffect(() => {
@@ -193,7 +208,7 @@ export const HomeView: React.FC = () => {
       overrideArtUrls: ytTrackIds
         .map((id) => tracksById[id]?.artworkUrl)
         .filter((u): u is string => Boolean(u)),
-      onOpen: () => setYtModalOpen(true),
+      onOpen: () => setYoutubeModalOpen(true),
     },
     {
       id: 'vault-card',
@@ -267,26 +282,50 @@ export const HomeView: React.FC = () => {
     <div
       className={`space-y-6 -m-4 sm:-m-6 p-4 sm:p-6 bg-gradient-to-b ${activeChipConfig.headerTint} via-[#121212] to-[#121212] transition-colors duration-300`}
     >
-      {/* Mobile Header */}
-      <MobileHeader>
-        <div className="flex items-center gap-2 overflow-x-auto py-0.5">
-          {HOME_CHIPS.map((chip) => {
-            const active = homeChip === chip.id;
-            return (
-              <button
-                key={chip.id}
-                type="button"
-                onClick={() => setHomeChip(chip.id)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-medium shrink-0 transition-colors ${
-                  active ? 'bg-[var(--accent)] text-black font-bold' : 'bg-[#2a2a2a] text-white'
-                }`}
-              >
-                {chip.label}
-              </button>
-            );
-          })}
-        </div>
-      </MobileHeader>
+      {/* Mobile Header + Clean Second-Row Filter Pills */}
+      <MobileHeader
+        title="SonicVault"
+        rightSlot={
+          <>
+            <button
+              type="button"
+              onClick={() => setYoutubeModalOpen(true)}
+              aria-label="Play YouTube URL"
+              title="Play YouTube URL"
+              className="w-10 h-10 rounded-full flex items-center justify-center text-rose-400 hover:bg-white/10"
+            >
+              <Youtube className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('stats')}
+              aria-label="Sound Capsule Stats"
+              title="Sound Capsule Stats"
+              className="w-10 h-10 rounded-full flex items-center justify-center text-white hover:bg-white/10"
+            >
+              <BarChart3 className="w-5 h-5" />
+            </button>
+          </>
+        }
+      />
+
+      <div className="lg:hidden flex items-center gap-2 overflow-x-auto no-scrollbar -mt-2 pb-1">
+        {HOME_CHIPS.map((chip) => {
+          const active = homeChip === chip.id;
+          return (
+            <button
+              key={chip.id}
+              type="button"
+              onClick={() => setHomeChip(chip.id)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-medium shrink-0 transition-colors ${
+                active ? 'bg-[var(--accent)] text-black font-bold' : 'bg-[#2a2a2a] text-white'
+              }`}
+            >
+              {chip.label}
+            </button>
+          );
+        })}
+      </div>
 
       {/* Desktop Filter Pills */}
       <div className="hidden lg:flex items-center justify-between gap-3">
@@ -310,7 +349,7 @@ export const HomeView: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => setYtModalOpen(true)}
+          onClick={() => setYoutubeModalOpen(true)}
           className="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-bold text-white transition-colors"
         >
           + Play YouTube URL
@@ -392,7 +431,7 @@ export const HomeView: React.FC = () => {
               Show all
             </button>
           </div>
-          <div className="flex gap-3.5 overflow-x-auto pb-2 snap-x lg:grid lg:grid-cols-4 xl:grid-cols-5 lg:overflow-visible">
+          <div className="flex gap-3.5 overflow-x-auto no-scrollbar pb-2 snap-x lg:grid lg:grid-cols-4 xl:grid-cols-5 lg:overflow-visible">
             {recentVaultTracks.slice(0, 5).map((track) => (
               <TrackShelfCard
                 key={track.id}
@@ -423,7 +462,7 @@ export const HomeView: React.FC = () => {
                   Explore more
                 </button>
               </div>
-              <div className="flex gap-3.5 overflow-x-auto pb-2 snap-x lg:grid lg:grid-cols-4 xl:grid-cols-5 lg:overflow-visible">
+              <div className="flex gap-3.5 overflow-x-auto no-scrollbar pb-2 snap-x lg:grid lg:grid-cols-4 xl:grid-cols-5 lg:overflow-visible">
                 {audiusTracks.slice(0, 5).map((track) => (
                   <TrackShelfCard
                     key={track.id}
@@ -455,7 +494,7 @@ export const HomeView: React.FC = () => {
                   Show all 50
                 </button>
               </div>
-              <div className="flex gap-3.5 overflow-x-auto pb-2 snap-x lg:grid lg:grid-cols-4 xl:grid-cols-5 lg:overflow-visible">
+              <div className="flex gap-3.5 overflow-x-auto no-scrollbar pb-2 snap-x lg:grid lg:grid-cols-4 xl:grid-cols-5 lg:overflow-visible">
                 {chartTracks.slice(0, 5).map((track) => (
                   <TrackShelfCard
                     key={track.id}
@@ -474,7 +513,7 @@ export const HomeView: React.FC = () => {
         <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
           Explore SonicVault
         </h2>
-        <div className="flex gap-3.5 overflow-x-auto pb-2 snap-x lg:grid lg:grid-cols-4 xl:grid-cols-5 lg:overflow-visible">
+        <div className="flex gap-3.5 overflow-x-auto no-scrollbar pb-2 snap-x lg:grid lg:grid-cols-4 xl:grid-cols-5 lg:overflow-visible">
           {starterCards.map((card) => (
             <div
               key={card.id}
@@ -512,7 +551,6 @@ export const HomeView: React.FC = () => {
         </div>
       </section>
 
-      <AddYoutubeModal open={ytModalOpen} onClose={() => setYtModalOpen(false)} />
       <ResolveFullTrackModal track={resolveTrack} onClose={() => setResolveTrack(null)} />
     </div>
   );

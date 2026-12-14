@@ -3,19 +3,23 @@ import {
   ChevronDown,
   ChevronUp,
   Database,
+  Download,
   Eye,
   EyeOff,
   HardDrive,
   Palette,
   RefreshCw,
   ShieldCheck,
+  Smartphone,
   Trash2,
   Youtube,
 } from 'lucide-react';
 import { formatBytes } from '../../db/storageQuota';
 import { testYouTubeApiKey } from '../../services/youtubeService';
 import { useAudioFxStore } from '../../stores/useAudioFxStore';
+import { usePwaStore } from '../../stores/usePwaStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
+import { useToastStore } from '../../stores/useToastStore';
 import { useUiStore } from '../../stores/useUiStore';
 import { THEME_PRESETS } from '../../types/shell';
 import { MobileHeader } from '../layout/MobileHeader';
@@ -32,6 +36,7 @@ export const SettingsView: React.FC = () => {
     runOrphanCleanup,
   } = useSettingsStore();
   const { crossfadeSec, setCrossfadeSec } = useAudioFxStore();
+  const { installPrompt, isStandalone, updateAvailable, promptInstall, applyUpdate } = usePwaStore();
 
   const [maintenanceNote, setMaintenanceNote] = useState<string | null>(null);
   const [ytKeyDraft, setYtKeyDraft] = useState(settings.youtubeApiKey);
@@ -310,6 +315,52 @@ export const SettingsView: React.FC = () => {
         {maintenanceNote && (
           <div className="text-xs text-[var(--accent)] font-medium">{maintenanceNote}</div>
         )}
+      </section>
+
+      {/* Install as Mobile / Desktop PWA App */}
+      <section className="p-5 rounded-lg bg-[var(--bg-card)] space-y-3">
+        <div className="flex items-center gap-2 text-sm font-bold text-white">
+          <Smartphone className="w-4 h-4 text-[var(--accent)]" />
+          <span>Install SonicVault App (PWA)</span>
+        </div>
+        <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+          {isStandalone
+            ? 'SonicVault is running in standalone app mode with offline service-worker caching active.'
+            : 'Install SonicVault on your phone or desktop home screen for full-screen playback and offline vault access.'}
+        </p>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {!isStandalone && (
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await promptInstall();
+                if (res === 'unavailable') {
+                  useToastStore
+                    .getState()
+                    .pushToast(
+                      'On iPhone Safari tap Share → "Add to Home Screen". On Android Chrome tap ⋮ → "Install app".',
+                      'info',
+                      6000
+                    );
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-black text-xs font-bold"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{installPrompt ? 'Install App Now' : 'Show Install Instructions'}</span>
+            </button>
+          )}
+          {updateAvailable && (
+            <button
+              type="button"
+              onClick={() => void applyUpdate()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-black text-xs font-bold"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Update PWA Now</span>
+            </button>
+          )}
+        </div>
       </section>
 
       <section className="p-5 rounded-lg bg-[var(--bg-card)] flex items-start gap-3">

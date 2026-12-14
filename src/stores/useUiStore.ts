@@ -26,7 +26,9 @@ interface UiState {
   rightDrawerOpen: boolean;
   activeRightTab: RightDrawerTab;
   fullScreenOpen: boolean;
+  fullScreenTab: 'player' | 'visualizer' | 'lyrics' | 'audio-fx' | 'queue';
   mobileDrawerOpen: boolean;
+  youtubeModalOpen: boolean;
 
   themeAccent: ThemeAccent;
 
@@ -53,7 +55,9 @@ interface UiState {
   toggleRightDrawer: (tab?: RightDrawerTab) => void;
   setActiveRightTab: (tab: RightDrawerTab) => void;
   setFullScreenOpen: (open: boolean) => void;
+  openFullScreenTab: (tab: 'player' | 'visualizer' | 'lyrics' | 'audio-fx' | 'queue') => void;
   setMobileDrawerOpen: (open: boolean) => void;
+  setYoutubeModalOpen: (open: boolean) => void;
   setThemeAccent: (accent: ThemeAccent) => void;
   togglePreviewPlaying: () => void;
   togglePreviewLiked: () => void;
@@ -139,7 +143,9 @@ export const useUiStore = create<UiState>((set, get) => ({
   rightDrawerOpen: true,
   activeRightTab: 'now-playing',
   fullScreenOpen: false,
+  fullScreenTab: 'player',
   mobileDrawerOpen: false,
+  youtubeModalOpen: false,
 
   themeAccent: 'spotify-green',
 
@@ -217,7 +223,9 @@ export const useUiStore = create<UiState>((set, get) => ({
     void repos.settings.patch({ rightDrawerOpen: true, activeRightTab: tab });
   },
   setFullScreenOpen: (open) => set({ fullScreenOpen: open }),
+  openFullScreenTab: (tab) => set({ fullScreenOpen: true, fullScreenTab: tab }),
   setMobileDrawerOpen: (open) => set({ mobileDrawerOpen: open }),
+  setYoutubeModalOpen: (open) => set({ youtubeModalOpen: open }),
 
   setThemeAccent: (accent) => {
     document.documentElement.setAttribute('data-theme', accent);

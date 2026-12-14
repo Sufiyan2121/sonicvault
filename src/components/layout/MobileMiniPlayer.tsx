@@ -18,6 +18,7 @@ export const MobileMiniPlayer: React.FC = () => {
   );
   const toggleLikeTrack = useLibraryStore((s) => s.toggleLikeTrack);
   const setFullScreenOpen = useUiStore((s) => s.setFullScreenOpen);
+  const openFullScreenTab = useUiStore((s) => s.openFullScreenTab);
 
   const artUrl = useTrackArtworkUrl(currentTrack?.id ?? null, currentTrack?.artworkUrl);
   const touchStartX = useRef<number | null>(null);
@@ -75,7 +76,7 @@ export const MobileMiniPlayer: React.FC = () => {
         <div className="flex items-center shrink-0">
           <button
             type="button"
-            onClick={() => setFullScreenOpen(true)}
+            onClick={() => openFullScreenTab('audio-fx')}
             aria-label="Audio FX"
             className="w-11 h-11 flex items-center justify-center text-[#d1d5db] hover:text-white"
           >
