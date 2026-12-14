@@ -1,5 +1,6 @@
 import { useLibraryStore } from '../stores/useLibraryStore';
 import type { Track } from '../types/music';
+import { decodeHtmlEntities } from '../utils/trackMatching';
 
 export interface ParsedYouTubeInput {
   videoId: string | null;
@@ -137,8 +138,8 @@ export async function searchYouTubeWithKey(
         id: `yt:${videoId}`,
         sourceType: 'youtube',
         sourceId: videoId,
-        title: item.snippet?.title?.trim() || 'YouTube Track',
-        artist: item.snippet?.channelTitle?.trim() || 'YouTube',
+        title: item.snippet?.title ? decodeHtmlEntities(item.snippet.title.trim()) : 'YouTube Track',
+        artist: item.snippet?.channelTitle ? decodeHtmlEntities(item.snippet.channelTitle.trim()) : 'YouTube',
         album: 'YouTube Search',
         genre: 'YouTube',
         durationSec: existing?.durationSec ?? 0,

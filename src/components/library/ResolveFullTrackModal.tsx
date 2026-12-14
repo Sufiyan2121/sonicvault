@@ -1,10 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { Disc3, ExternalLink, Loader2, Play, Sparkles, X, Youtube } from 'lucide-react';
+import {
+  Disc3,
+  Download,
+  ExternalLink,
+  Link2,
+  Loader2,
+  Play,
+  X,
+  Youtube,
+} from 'lucide-react';
 import { playbackRouter } from '../../audio/PlaybackRouter';
+import { downloadAudiusTrackForOffline } from '../../services/audiusService';
 import { findFullVersionForTrack, type FullTrackResolution } from '../../services/chartsService';
 import { createYouTubeTrackFromUrl, searchYouTubeWithKey } from '../../services/youtubeService';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import type { Track } from '../../types/music';
+import { buildCleanSongQuery } from '../../utils/trackMatching';
+import { SourceBadge } from './SourceBadge';
 
 interface ResolveFullTrackModalProps {
   track: Track | null;
@@ -37,10 +49,11 @@ export const ResolveFullTrackModal: React.FC<ResolveFullTrackModalProps> = ({
         setResolution(res);
         if (youtubeApiKey.trim()) {
           try {
-            const yt = await searchYouTubeWithKey(res.youtubeSearchQuery, youtubeApiKey, 4);
+            const cleanYtQuery = buildCleanSongQuery(track);
+            const yt = await searchYouTubeWithKey(cleanYtQuery, youtubeApiKey, 4);
             if (!cancelled) setYtMatches(yt);
           } catch {
-            // Ignore key errors gracefully
+            // Ignore key quota/errors gracefully
           }
         }
       })
@@ -81,7 +94,7 @@ export const ResolveFullTrackModal: React.FC<ResolveFullTrackModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Find Full Track Version"
+      aria-label="Linked Streams Across Audius, YouTube and Vault"
       onClick={onClose}
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
     >
@@ -91,8 +104,8 @@ export const ResolveFullTrackModal: React.FC<ResolveFullTrackModalProps> = ({
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-base font-extrabold text-white">
-            <Sparkles className="w-5 h-5 text-[var(--accent)]" />
-            <span>Find Full Version</span>
+            <Link2 className="w-5 h-5 text-[var(--accent)]" />
+            <span>Linked Streams (Audius ↔ YouTube)</span>
           </div>
           <button
             type="button"
@@ -104,24 +117,27 @@ export const ResolveFullTrackModal: React.FC<ResolveFullTrackModalProps> = ({
           </button>
         </div>
 
-        <div className="p-3 rounded-lg bg-[#181818] flex items-center gap-3">
-          <div className="w-11 h-11 rounded bg-[#242424] flex items-center justify-center shrink-0 overflow-hidden">
-            {track.artworkUrl ? (
-              <img src={track.artworkUrl} alt="" className="w-full h-full object-cover" />
-            ) : (
-              <Disc3 className="w-5 h-5 text-[var(--accent)]" />
-            )}
+        <div className="p-3 rounded-lg bg-[#181818] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-11 h-11 rounded bg-[#242424] flex items-center justify-center shrink-0 overflow-hidden">
+              {track.artworkUrl ? (
+                <img src={track.artworkUrl} alt="" className="w-full h-full object-cover" />
+              ) : (
+                <Disc3 className="w-5 h-5 text-[var(--accent)]" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-white truncate">{track.title}</div>
+              <div className="text-xs text-[var(--text-secondary)] truncate">{track.artist}</div>
+            </div>
           </div>
-          <div className="min-w-0">
-            <div className="text-sm font-bold text-white truncate">{track.title}</div>
-            <div className="text-xs text-[var(--text-secondary)] truncate">{track.artist}</div>
-          </div>
+          <SourceBadge track={track} />
         </div>
 
         {loading ? (
           <div className="py-8 flex items-center justify-center gap-2 text-xs text-[var(--text-secondary)]">
             <Loader2 className="w-4 h-4 animate-spin text-[var(--accent)]" />
-            <span>Searching Local Vault &amp; Audius...</span>
+            <span>Matching Audius, YouTube &amp; Offline Vault...</span>
           </div>
         ) : (
           <div className="space-y-4">
@@ -149,34 +165,58 @@ export const ResolveFullTrackModal: React.FC<ResolveFullTrackModalProps> = ({
               </div>
             )}
 
-            {resolution && resolution.audiusMatches.length > 0 && (
-              <div className="space-y-2">
-                <div className="text-xs font-bold uppercase tracking-wider text-emerald-300">
-                  Full-Length on Audius (Free &amp; Ad-Free)
-                </div>
-                {resolution.audiusMatches.slice(0, 4).map((m) => (
-                  <button
+            <div className="space-y-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-emerald-300">
+                Audius Stream (Background &amp; Offline Download Ready)
+              </div>
+              {resolution && resolution.audiusMatches.length > 0 ? (
+                resolution.audiusMatches.slice(0, 4).map((m) => (
+                  <div
                     key={m.id}
-                    type="button"
-                    onClick={() => void handlePlay(m)}
-                    className="w-full p-2.5 rounded-lg bg-[#181818] hover:bg-[#333] flex items-center justify-between text-left"
+                    className="w-full p-2.5 rounded-lg bg-[#181818] hover:bg-[#333] flex items-center justify-between gap-2"
                   >
-                    <div className="min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => void handlePlay(m)}
+                      className="flex-1 min-w-0 text-left"
+                    >
                       <div className="text-xs font-bold text-white truncate">{m.title}</div>
                       <div className="text-[11px] text-[var(--text-secondary)] truncate">
                         {m.artist}
                       </div>
+                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void downloadAudiusTrackForOffline(m)}
+                        title="Save Audius track offline"
+                        aria-label={`Download ${m.title} for offline`}
+                        className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handlePlay(m)}
+                        aria-label={`Play ${m.title} on Audius`}
+                        className="p-1.5 rounded-full bg-[var(--accent)] text-black"
+                      >
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                      </button>
                     </div>
-                    <Play className="w-4 h-4 text-[var(--accent)] fill-current shrink-0" />
-                  </button>
-                ))}
-              </div>
-            )}
+                  </div>
+                ))
+              ) : (
+                <div className="p-3 rounded-lg bg-[#181818] text-xs text-[var(--text-secondary)]">
+                  No direct Audius match found for this track (many mainstream label tracks are only on YouTube).
+                </div>
+              )}
+            </div>
 
             {ytMatches.length > 0 && (
               <div className="space-y-2">
                 <div className="text-xs font-bold uppercase tracking-wider text-rose-300">
-                  YouTube Matches
+                  YouTube Stream Matches
                 </div>
                 {ytMatches.map((m) => (
                   <button
@@ -202,17 +242,17 @@ export const ResolveFullTrackModal: React.FC<ResolveFullTrackModalProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold text-white">
                   <Youtube className="w-4 h-4 text-rose-400" />
-                  Play Full Track via YouTube Link
+                  Play via YouTube Link
                 </span>
                 <a
                   href={`https://www.youtube.com/results?search_query=${encodeURIComponent(
-                    `${track.artist} ${track.title}`
+                    resolution?.youtubeSearchQuery ?? `${track.artist} ${track.title}`
                   )}`}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--accent)] hover:underline"
                 >
-                  <span>Find on YouTube</span>
+                  <span>Search on YouTube</span>
                   <ExternalLink className="w-3 h-3" />
                 </a>
               </div>

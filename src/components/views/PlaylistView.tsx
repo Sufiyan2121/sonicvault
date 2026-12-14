@@ -38,6 +38,7 @@ import { useTrackArtworkUrl } from '../../utils/artworkCache';
 import { formatDuration } from '../../utils/formatTime';
 import { fetchSmartShuffleRecommendations } from '../../utils/smartShuffle';
 import { PlaylistCoverMosaic } from '../library/PlaylistCoverMosaic';
+import { ResolveFullTrackModal } from '../library/ResolveFullTrackModal';
 import { SourceBadge } from '../library/SourceBadge';
 import { VirtualizedTrackTable } from '../library/VirtualizedTrackTable';
 
@@ -168,6 +169,7 @@ export const PlaylistView: React.FC = () => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [downloadingBatch, setDownloadingBatch] = useState(false);
   const [smartBusy, setSmartBusy] = useState(false);
+  const [resolveTrack, setResolveTrack] = useState<Track | null>(null);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
@@ -535,6 +537,7 @@ export const PlaylistView: React.FC = () => {
           ) : (
             <VirtualizedTrackTable
               tracks={displayedTracks}
+              onResolveFull={(t) => setResolveTrack(t)}
               onRemoveFromPlaylistAt={
                 !current.isSmart
                   ? (idx) => void removeTrackFromPlaylist(current.id, idx)
@@ -549,6 +552,8 @@ export const PlaylistView: React.FC = () => {
           </div>
         )}
       </div>
+
+      <ResolveFullTrackModal track={resolveTrack} onClose={() => setResolveTrack(null)} />
     </div>
   );
 };

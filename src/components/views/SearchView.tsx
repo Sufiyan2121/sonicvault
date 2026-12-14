@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Compass, Disc3, Loader2, Play, Search, X, Youtube } from 'lucide-react';
+import { Compass, Disc3, Download, Link2, Loader2, Play, Search, X, Youtube } from 'lucide-react';
 import { playbackRouter } from '../../audio/PlaybackRouter';
-import { searchAudiusTracks } from '../../services/audiusService';
+import { downloadAudiusTrackForOffline, searchAudiusTracks } from '../../services/audiusService';
 import { searchItunesCatalog } from '../../services/chartsService';
 import { getGenreArtworkMap, type GenreArtworkMap } from '../../services/genreArtworkService';
 import {
@@ -13,6 +13,7 @@ import { useLibraryStore } from '../../stores/useLibraryStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { Track } from '../../types/music';
+import { buildCrossSourceLinks } from '../../utils/trackMatching';
 import { MobileHeader } from '../layout/MobileHeader';
 import { AddYoutubeModal } from '../library/AddYoutubeModal';
 import { ResolveFullTrackModal } from '../library/ResolveFullTrackModal';
@@ -156,7 +157,18 @@ export const SearchView: React.FC = () => {
     return [...localResults, ...audiusResults, ...itunesResults, ...ytResults];
   }, [activeTab, localResults, audiusResults, itunesResults, ytResults]);
 
-  const topTrack = combinedResults[0];
+  const linkedBundle = useMemo(
+    () =>
+      buildCrossSourceLinks(query, [
+        ...localResults,
+        ...audiusResults,
+        ...ytResults,
+        ...itunesResults,
+      ]),
+    [query, localResults, audiusResults, ytResults, itunesResults]
+  );
+
+  const topTrack = linkedBundle?.primary ?? combinedResults[0];
 
   const handlePlayDetectedYoutube = async () => {
     const track = await createYouTubeTrackFromUrl(query);
@@ -278,25 +290,104 @@ export const SearchView: React.FC = () => {
                 <section className="grid grid-cols-1 lg:grid-cols-[340px_1fr] items-start gap-5">
                   <div
                     onClick={() => void playbackRouter.playTracksList(combinedResults, topTrack.id)}
-                    className="group p-5 rounded-lg bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer relative"
+                    className="group p-5 rounded-lg bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer relative space-y-3"
                   >
-                    <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-3">
-                      Top result
+                    <div className="flex items-center justify-between">
+                      <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                        Top result
+                      </div>
+                      {linkedBundle && (linkedBundle.audius || linkedBundle.youtube) && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-bold text-[var(--accent)]">
+                          <Link2 className="w-3 h-3" />
+                          <span>
+                            {linkedBundle.audius && linkedBundle.youtube
+                              ? 'Audius + YouTube Linked'
+                              : 'Multi-Stream'}
+                          </span>
+                        </span>
+                      )}
                     </div>
-                    <div className="w-24 h-24 rounded-md bg-[#282828] flex items-center justify-center mb-4 overflow-hidden">
+
+                    <div className="w-24 h-24 rounded-md bg-[#282828] flex items-center justify-center overflow-hidden">
                       {topTrack.artworkUrl ? (
                         <img src={topTrack.artworkUrl} alt="" className="w-full h-full object-cover" />
                       ) : (
                         <Disc3 className="w-12 h-12 text-[var(--accent)]" />
                       )}
                     </div>
-                    <div className="text-2xl font-extrabold text-white truncate">
-                      {topTrack.title}
+                    <div>
+                      <div className="text-xl sm:text-2xl font-extrabold text-white truncate pr-12">
+                        {topTrack.title}
+                      </div>
+                      <div className="text-xs text-[var(--text-secondary)] mt-1">
+                        {topTrack.sourceType.toUpperCase()} •{' '}
+                        <span className="text-white font-semibold">{topTrack.artist}</span>
+                      </div>
                     </div>
-                    <div className="text-xs text-[var(--text-secondary)] mt-1">
-                      {topTrack.sourceType.toUpperCase()} •{' '}
-                      <span className="text-white font-semibold">{topTrack.artist}</span>
-                    </div>
+
+                    {/* Linked Same-Song Dual Stream Buttons */}
+                    {linkedBundle && (
+                      <div
+                        className="flex flex-wrap items-center gap-1.5 pt-1 pr-12"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {linkedBundle.audius && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void playbackRouter.playTracksList(
+                                  [linkedBundle.audius!],
+                                  linkedBundle.audius!.id
+                                )
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[11px] font-bold"
+                            >
+                              <Play className="w-3 h-3 fill-current" />
+                              <span>Audius</span>
+                            </button>
+                            {!linkedBundle.audius.isOfflineReady && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void downloadAudiusTrackForOffline(linkedBundle.audius!)
+                                }
+                                title="Download Audius stream for offline vault"
+                                className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white"
+                              >
+                                <Download className="w-3 h-3" />
+                              </button>
+                            )}
+                          </>
+                        )}
+
+                        {linkedBundle.youtube && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void playbackRouter.playTracksList(
+                                [linkedBundle.youtube!],
+                                linkedBundle.youtube!.id
+                              )
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 text-[11px] font-bold"
+                          >
+                            <Youtube className="w-3 h-3" />
+                            <span>YouTube</span>
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => setResolveTrack(topTrack)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-white text-[11px] font-semibold"
+                        >
+                          <Link2 className="w-3 h-3" />
+                          <span>All Streams</span>
+                        </button>
+                      </div>
+                    )}
+
                     <button
                       type="button"
                       aria-label={`Play ${topTrack.title}`}

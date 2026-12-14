@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import {
   Download,
   Heart,
+  Link2,
   ListEnd,
   ListMusic,
   ListPlus,
@@ -159,7 +160,7 @@ export const TrackContextMenu: React.FC<TrackContextMenuProps> = ({
           </button>
         )}
 
-        {track.sourceType === 'itunes_preview' && onResolveFull && (
+        {onResolveFull && (
           <button
             type="button"
             role="menuitem"
@@ -169,8 +170,17 @@ export const TrackContextMenu: React.FC<TrackContextMenuProps> = ({
             }}
             className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-white/10 text-left"
           >
-            <Sparkles className="w-4 h-4 text-[var(--accent)]" />
-            <span>Find Full Version</span>
+            {track.sourceType === 'itunes_preview' ? (
+              <>
+                <Sparkles className="w-4 h-4 text-[var(--accent)]" />
+                <span>Find Full Version</span>
+              </>
+            ) : (
+              <>
+                <Link2 className="w-4 h-4 text-[var(--accent)]" />
+                <span>Linked Streams (Audius ↔ YT)</span>
+              </>
+            )}
           </button>
         )}
 

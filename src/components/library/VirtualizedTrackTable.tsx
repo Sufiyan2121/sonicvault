@@ -5,6 +5,7 @@ import {
   Clock,
   Disc3,
   Download,
+  Link2,
   ListPlus,
   MoreVertical,
   Pencil,
@@ -181,6 +182,18 @@ const TrackRow: React.FC<TrackRowProps> = ({
             className="p-1.5 text-[var(--accent)] hover:text-white transition-colors"
           >
             <Sparkles className="w-3.5 h-3.5" />
+          </button>
+        )}
+
+        {track.sourceType !== 'itunes_preview' && onResolveFull && (
+          <button
+            type="button"
+            onClick={() => onResolveFull(track)}
+            title="Switch / Link YouTube & Audius Streams"
+            aria-label={`Link streams for ${track.title}`}
+            className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--accent)] sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
+          >
+            <Link2 className="w-3.5 h-3.5" />
           </button>
         )}
 

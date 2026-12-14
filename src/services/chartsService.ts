@@ -2,6 +2,7 @@ import { db } from '../db/database';
 import { repos } from '../db/repositories';
 import { useLibraryStore } from '../stores/useLibraryStore';
 import type { Track } from '../types/music';
+import { buildCleanSongQuery, normalizeSongText } from '../utils/trackMatching';
 import { searchAudiusTracks } from './audiusService';
 
 const CACHE_TTL_MS = 30 * 60 * 1000;
@@ -168,35 +169,30 @@ export interface FullTrackResolution {
   youtubeSearchQuery: string;
 }
 
-function normalizeForMatch(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/\([^)]*\)|\[[^\]]*\]/g, '')
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
 export async function findFullVersionForTrack(track: Track): Promise<FullTrackResolution> {
-  const targetTitle = normalizeForMatch(track.title);
-  const targetArtist = normalizeForMatch(track.artist);
+  const targetTitle = normalizeSongText(track.title);
+  const targetArtist = normalizeSongText(track.artist);
+  const cleanQuery = buildCleanSongQuery(track);
 
   const allLocal = Object.values(useLibraryStore.getState().tracksById).filter(
     (t) => t.sourceType === 'local' || t.isOfflineReady
   );
 
   const localMatches = allLocal.filter((candidate) => {
-    const cTitle = normalizeForMatch(candidate.title);
-    const cArtist = normalizeForMatch(candidate.artist);
+    const cTitle = normalizeSongText(candidate.title);
+    const cArtist = normalizeSongText(candidate.artist);
     return (
-      cTitle.includes(targetTitle) ||
+      (targetTitle.length > 0 && cTitle.includes(targetTitle)) ||
       (targetTitle.length >= 4 && cTitle.includes(targetTitle.slice(0, 8)) && cArtist.includes(targetArtist))
     );
   });
 
   let audiusMatches: Track[] = [];
   try {
-    audiusMatches = await searchAudiusTracks(`${track.artist} ${track.title}`, 6);
+    audiusMatches = await searchAudiusTracks(cleanQuery, 8);
+    if (audiusMatches.length === 0 && targetTitle && targetTitle !== cleanQuery.toLowerCase()) {
+      audiusMatches = await searchAudiusTracks(targetTitle, 8);
+    }
   } catch {
     audiusMatches = [];
   }
