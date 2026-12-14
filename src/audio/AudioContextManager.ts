@@ -54,6 +54,22 @@ export class AudioContextManager {
 
   private masterVolume = 0.82;
   private sleepFadeMultiplier = 1;
+  private keepResumed = false;
+
+  setActivePlayback(active: boolean): void {
+    this.keepResumed = active;
+    if (active) {
+      void this.resumeIfNeeded();
+    }
+  }
+
+  async resumeIfNeeded(): Promise<void> {
+    if (!this.ctx) return;
+    const state = this.ctx.state as string;
+    if (state === 'suspended' || state === 'interrupted') {
+      await this.ctx.resume().catch(() => undefined);
+    }
+  }
 
   ensureInitialized(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -63,8 +79,15 @@ export class AudioContextManager {
     if (!AudioCtx) return null;
 
     if (!this.ctx) {
-      const ctx = new AudioCtx();
+      const ctx = new AudioCtx({ latencyHint: 'playback' });
       this.ctx = ctx;
+
+      ctx.addEventListener('statechange', () => {
+        const s = ctx.state as string;
+        if (this.keepResumed && (s === 'suspended' || s === 'interrupted')) {
+          void ctx.resume().catch(() => undefined);
+        }
+      });
 
       const deck0 = ctx.createGain();
       const deck1 = ctx.createGain();

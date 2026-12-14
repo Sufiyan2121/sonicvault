@@ -215,6 +215,17 @@ class PlaybackRouterController {
     this.engineA.setPlaybackRate(fx.playbackRate, fx.vibeMode === 'normal');
     const pl = usePlayerStore.getState();
     this.engineA.setVolume(pl.volume, pl.muted);
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (
+          this.activeEngine === 'engineA' &&
+          usePlayerStore.getState().status === 'playing'
+        ) {
+          void this.dsp.resumeIfNeeded();
+        }
+      });
+    }
   }
 
   private syncSleepTimerLoop(active: boolean): void {
@@ -424,6 +435,7 @@ class PlaybackRouterController {
     usePlaybackTimeStore.getState().setPlaybackTime(startPosSec, track.durationSec, 0);
 
     if (track.sourceType === 'youtube') {
+      this.dsp.setActivePlayback(false);
       if (this.activeEngine === 'engineA') {
         this.engineA.pause();
       }
@@ -467,10 +479,12 @@ class PlaybackRouterController {
     updateMediaSessionMetadata(track, track.artworkUrl ?? null);
 
     try {
+      this.dsp.setActivePlayback(true);
       await this.engineA.loadAndPlay(source, startPosSec);
       usePlayerStore.getState().setStatus('playing');
       updateMediaSessionPlaybackState('playing');
     } catch {
+      this.dsp.setActivePlayback(false);
       usePlayerStore.getState().setStatus('error');
       useToastStore.getState().pushToast(`Unable to play "${track.title}"`, 'error');
     }
@@ -520,8 +534,10 @@ class PlaybackRouterController {
 
     this.lastTickWallMs = Date.now();
     if (this.activeEngine === 'engineB') {
+      this.dsp.setActivePlayback(false);
       this.engineB.play();
     } else {
+      this.dsp.setActivePlayback(true);
       await this.engineA.resume();
     }
     player.setStatus('playing');
@@ -529,6 +545,7 @@ class PlaybackRouterController {
   }
 
   pause(): void {
+    this.dsp.setActivePlayback(false);
     if (this.activeEngine === 'engineB') {
       this.engineB.pause();
     } else if (this.activeEngine === 'engineA') {
@@ -541,6 +558,7 @@ class PlaybackRouterController {
   }
 
   stop(): void {
+    this.dsp.setActivePlayback(false);
     this.engineA.stopAll();
     this.engineB.stop();
     this.activeEngine = 'none';
