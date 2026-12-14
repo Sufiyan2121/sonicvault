@@ -20,7 +20,14 @@ function runCapture(bin, args, timeoutMs = 25_000) {
       if (settled) return;
       settled = true;
       child.kill('SIGKILL');
-      reject(new Error(`${bin} timed out after ${Math.round(timeoutMs / 1000)}s`));
+      const tail = stderr.trim().split('\n').slice(-2).join(' | ');
+      reject(
+        new Error(
+          tail
+            ? `${bin} timed out after ${Math.round(timeoutMs / 1000)}s (${tail})`
+            : `${bin} timed out after ${Math.round(timeoutMs / 1000)}s`
+        )
+      );
     }, timeoutMs);
 
     child.stdout.on('data', (chunk) => {
@@ -330,8 +337,8 @@ export class ConverterJobManager {
 
       const { stdout: infoRaw } = await runCapture(
         this.ytdlpBin,
-        ['--dump-single-json', '--no-playlist', '--no-warnings', job.watchUrl],
-        30_000
+        ['--dump-single-json', '--no-playlist', '--no-warnings', '--socket-timeout', '20', job.watchUrl],
+        90_000
       );
 
       if (job.cancelled) return;
