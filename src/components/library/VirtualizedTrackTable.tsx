@@ -64,11 +64,10 @@ const TrackRow: React.FC<TrackRowProps> = ({
       onClick={() => {
         if (selectable) {
           onToggleSelect?.(track.id);
-        } else if (window.innerWidth < 1024) {
+        } else {
           onPlay();
         }
       }}
-      onDoubleClick={onPlay}
       onContextMenu={(e) => {
         e.preventDefault();
         onOpenMenu(e.clientX, e.clientY);

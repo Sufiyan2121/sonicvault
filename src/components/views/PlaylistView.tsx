@@ -65,29 +65,34 @@ const SortablePlaylistRow: React.FC<{
     <div
       ref={setNodeRef}
       style={style}
-      onDoubleClick={onPlay}
+      onClick={onPlay}
       className="group grid grid-cols-[24px_24px_minmax(0,1fr)_auto] sm:grid-cols-[24px_32px_minmax(0,2fr)_minmax(0,1.2fr)_100px_110px] items-center gap-3 px-2 sm:px-3 h-14 rounded-md hover:bg-white/10 transition-colors cursor-pointer"
     >
       <button
         type="button"
         {...attributes}
         {...listeners}
+        onClick={(e) => e.stopPropagation()}
         aria-label={`Reorder ${track.title}`}
         className="text-[var(--text-muted)] hover:text-white cursor-grab active:cursor-grabbing"
       >
         <GripVertical className="w-4 h-4" />
       </button>
 
-      <span
-        onClick={onPlay}
-        className={`font-mono-tabular text-xs text-center ${
-          isCurrent ? 'text-[var(--accent)] font-bold' : 'text-[var(--text-secondary)]'
-        }`}
-      >
-        {index + 1}
-      </span>
+      <div className="flex items-center justify-center">
+        <span
+          className={`font-mono-tabular text-xs text-center sm:group-hover:hidden ${
+            isCurrent ? 'text-[var(--accent)] font-bold' : 'text-[var(--text-secondary)]'
+          }`}
+        >
+          {index + 1}
+        </span>
+        <span className="hidden sm:group-hover:flex items-center justify-center text-white">
+          <Play className="w-4 h-4 fill-current" />
+        </span>
+      </div>
 
-      <div onClick={onPlay} className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-3 min-w-0">
         <div className="w-10 h-10 rounded bg-[#282828] flex items-center justify-center shrink-0 overflow-hidden">
           {artUrl ? (
             <img src={artUrl} alt="" className="w-full h-full object-cover" />
@@ -115,7 +120,10 @@ const SortablePlaylistRow: React.FC<{
         <SourceBadge track={track} />
       </div>
 
-      <div className="flex items-center justify-end gap-2">
+      <div
+        className="flex items-center justify-end gap-2"
+        onClick={(e) => e.stopPropagation()}
+      >
         <button
           type="button"
           onClick={onRemove}
