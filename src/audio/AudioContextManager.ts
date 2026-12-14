@@ -30,7 +30,7 @@ function createSyntheticImpulseResponse(
   for (let ch = 0; ch < 2; ch++) {
     const channelData = impulse.getChannelData(ch);
     for (let i = 0; i < length; i++) {
-      const env = Math.pow(1 - i / length, decay);
+      const env = Math.pow(1 - i / length, decay) * 0.25;
       channelData[i] = (Math.random() * 2 - 1) * env;
     }
   }
@@ -55,6 +55,7 @@ export class AudioContextManager {
   private masterVolume = 0.82;
   private sleepFadeMultiplier = 1;
   private keepResumed = false;
+  private convolverConnected = false;
 
   setActivePlayback(active: boolean): void {
     this.keepResumed = active;
@@ -135,11 +136,11 @@ export class AudioContextManager {
       this.convolver = convolver;
 
       const limiter = ctx.createDynamicsCompressor();
-      limiter.threshold.value = -1.5;
-      limiter.knee.value = 6;
-      limiter.ratio.value = 12;
-      limiter.attack.value = 0.003;
-      limiter.release.value = 0.15;
+      limiter.threshold.value = -0.5;
+      limiter.knee.value = 12;
+      limiter.ratio.value = 4;
+      limiter.attack.value = 0.005;
+      limiter.release.value = 0.18;
       this.limiter = limiter;
 
       const master = ctx.createGain();
@@ -153,7 +154,6 @@ export class AudioContextManager {
 
       tail.connect(lowpass);
       lowpass.connect(dry);
-      lowpass.connect(convolver);
       convolver.connect(wet);
       dry.connect(limiter);
       wet.connect(limiter);
@@ -211,14 +211,28 @@ export class AudioContextManager {
   }
 
   applyVibeMode(mode: VibeMode): void {
-    if (!this.ctx || !this.vibeLowpass || !this.dryGain || !this.wetGain) return;
+    if (!this.ctx || !this.vibeLowpass || !this.dryGain || !this.wetGain || !this.convolver) {
+      return;
+    }
     const now = this.ctx.currentTime;
 
     if (mode === 'slowed_reverb') {
+      if (!this.convolverConnected) {
+        this.vibeLowpass.connect(this.convolver);
+        this.convolverConnected = true;
+      }
       this.vibeLowpass.frequency.setTargetAtTime(7500, now, 0.05);
       this.dryGain.gain.setTargetAtTime(0.68, now, 0.05);
       this.wetGain.gain.setTargetAtTime(0.32, now, 0.05);
     } else {
+      if (this.convolverConnected) {
+        try {
+          this.vibeLowpass.disconnect(this.convolver);
+        } catch {
+          // ignore if not connected
+        }
+        this.convolverConnected = false;
+      }
       this.vibeLowpass.frequency.setTargetAtTime(20000, now, 0.05);
       this.dryGain.gain.setTargetAtTime(1, now, 0.05);
       this.wetGain.gain.setTargetAtTime(0, now, 0.05);

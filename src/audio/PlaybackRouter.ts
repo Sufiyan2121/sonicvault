@@ -112,6 +112,17 @@ export function computePreviousTrackStep(params: {
   };
 }
 
+function shouldUseEngineADsp(fx: ReturnType<typeof useAudioFxStore.getState>): boolean {
+  if (fx.crossfadeSec > 0) return true;
+  if (fx.vibeMode !== 'normal') return true;
+  if (Math.abs(fx.playbackRate - 1) > 0.001) return true;
+  if (!fx.eqBypassed) {
+    if (Math.abs(fx.preampDb) > 0.05) return true;
+    if (fx.bandGainsDb.some((g) => Math.abs(g) > 0.05)) return true;
+  }
+  return false;
+}
+
 class PlaybackRouterController {
   readonly dsp = new AudioContextManager();
   private engineA: EngineA;
@@ -196,8 +207,13 @@ class PlaybackRouterController {
 
     // Subscribe to Audio FX & Player settings reactively
     useAudioFxStore.subscribe((fx) => {
-      this.dsp.applyEq(fx.preampDb, fx.bandGainsDb, fx.eqBypassed);
-      this.dsp.applyVibeMode(fx.vibeMode);
+      const useDsp = shouldUseEngineADsp(fx);
+      this.engineA.setDspDesired(useDsp);
+      if (useDsp) {
+        this.dsp.ensureInitialized();
+        this.dsp.applyEq(fx.preampDb, fx.bandGainsDb, fx.eqBypassed);
+        this.dsp.applyVibeMode(fx.vibeMode);
+      }
       const preservesPitch = fx.vibeMode === 'normal';
       this.engineA.setPlaybackRate(fx.playbackRate, preservesPitch);
       this.engineA.setCrossfadeSec(fx.crossfadeSec);
@@ -211,6 +227,7 @@ class PlaybackRouterController {
 
     // Apply initial FX & Volume
     const fx = useAudioFxStore.getState();
+    this.engineA.setDspDesired(shouldUseEngineADsp(fx));
     this.engineA.setCrossfadeSec(fx.crossfadeSec);
     this.engineA.setPlaybackRate(fx.playbackRate, fx.vibeMode === 'normal');
     const pl = usePlayerStore.getState();
@@ -466,20 +483,24 @@ class PlaybackRouterController {
       return;
     }
 
-    this.dsp.ensureInitialized();
     const fx = useAudioFxStore.getState();
-    this.dsp.applyEq(fx.preampDb, fx.bandGainsDb, fx.eqBypassed);
-    this.dsp.applyVibeMode(fx.vibeMode);
-    this.dsp.setMasterVolume(
-      usePlayerStore.getState().volume,
-      usePlayerStore.getState().muted
-    );
+    const useDsp = shouldUseEngineADsp(fx);
+    this.engineA.setDspDesired(useDsp);
+    if (useDsp) {
+      this.dsp.ensureInitialized();
+      this.dsp.applyEq(fx.preampDb, fx.bandGainsDb, fx.eqBypassed);
+      this.dsp.applyVibeMode(fx.vibeMode);
+      this.dsp.setMasterVolume(
+        usePlayerStore.getState().volume,
+        usePlayerStore.getState().muted
+      );
+    }
 
     this.activeEngine = 'engineA';
     updateMediaSessionMetadata(track, track.artworkUrl ?? null);
 
     try {
-      this.dsp.setActivePlayback(true);
+      this.dsp.setActivePlayback(useDsp);
       await this.engineA.loadAndPlay(source, startPosSec);
       usePlayerStore.getState().setStatus('playing');
       updateMediaSessionPlaybackState('playing');
@@ -537,7 +558,7 @@ class PlaybackRouterController {
       this.dsp.setActivePlayback(false);
       this.engineB.play();
     } else {
-      this.dsp.setActivePlayback(true);
+      this.dsp.setActivePlayback(this.engineA.isDspActive());
       await this.engineA.resume();
     }
     player.setStatus('playing');
@@ -578,6 +599,10 @@ class PlaybackRouterController {
       this.engineA.seek(clamped);
     }
     void usePlayerStore.getState().persistSession();
+  }
+
+  isEngineADspActive(): boolean {
+    return this.activeEngine === 'engineA' && this.engineA.isDspActive();
   }
 
   replay(): void {

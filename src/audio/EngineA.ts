@@ -35,6 +35,8 @@ export class EngineA {
   private preservesPitch = true;
   private volume = 0.82;
   private muted = false;
+  private dspDesired = false;
+  private currentSource: EngineATrackSource | null = null;
 
   private dsp: AudioContextManager;
   private callbacks: EngineACallbacks;
@@ -102,6 +104,14 @@ export class EngineA {
       this.callbacks.onCanPlay(dur);
     });
 
+    el.addEventListener('waiting', () => {
+      if (this.usingFallback) this.callbacks.onBuffering(true);
+    });
+
+    el.addEventListener('playing', () => {
+      if (this.usingFallback) this.callbacks.onBuffering(false);
+    });
+
     el.addEventListener('ended', () => {
       if (this.usingFallback) this.callbacks.onEnded();
     });
@@ -149,12 +159,30 @@ export class EngineA {
     this.crossfadeSec = Math.max(0, Math.min(12, sec));
   }
 
+  setDspDesired(desired: boolean): void {
+    if (this.dspDesired === desired) return;
+    this.dspDesired = desired;
+
+    // Hot-swap mid-playback only if audio is actively playing
+    if (!this.currentSource) return;
+
+    if (desired && this.usingFallback && !this.fallbackAudio.paused) {
+      const resumeSec = this.fallbackAudio.currentTime || 0;
+      void this.loadAndPlay(this.currentSource, resumeSec).catch(() => undefined);
+    } else if (!desired && !this.usingFallback && !this.decks[this.activeDeck].paused) {
+      const resumeSec = this.decks[this.activeDeck].currentTime || 0;
+      void this.loadAndPlay(this.currentSource, resumeSec).catch(() => undefined);
+    }
+  }
+
   setPlaybackRate(rate: number, preservesPitch: boolean): void {
     this.playbackRate = rate;
     this.preservesPitch = preservesPitch;
     for (const el of [...this.decks, this.fallbackAudio]) {
       el.playbackRate = rate;
-      (el as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = preservesPitch;
+      if (Math.abs(rate - 1) > 0.001) {
+        (el as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = preservesPitch;
+      }
     }
   }
 
@@ -168,6 +196,7 @@ export class EngineA {
   async loadAndPlay(source: EngineATrackSource, startPosSec = 0): Promise<void> {
     this.cancelCrossfade();
     this.stopFallback();
+    this.currentSource = source;
 
     const deckIdx = this.activeDeck;
     const otherIdx: 0 | 1 = deckIdx === 0 ? 1 : 0;
@@ -180,6 +209,13 @@ export class EngineA {
     const el = this.decks[deckIdx];
     el.pause();
     this.revokeDeckUrl(deckIdx);
+
+    // Use native hardware <audio> pipeline when EQ/Vibe/Speed/Crossfade are all off
+    // so mobile streams play crystal-clear without Web Audio buffer crackling.
+    if (!this.dspDesired) {
+      await this.playViaFallback(source, startPosSec);
+      return;
+    }
 
     const connected = this.dsp.connectAudioElement(el, deckIdx);
     this.dsp.setDeckGain(deckIdx, 1);
@@ -194,7 +230,9 @@ export class EngineA {
       el.crossOrigin = source.isRemoteStream ? 'anonymous' : null;
       el.src = source.url;
       el.playbackRate = this.playbackRate;
-      (el as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = this.preservesPitch;
+      if (Math.abs(this.playbackRate - 1) > 0.001) {
+        (el as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = this.preservesPitch;
+      }
 
       if (startPosSec > 0) {
         el.currentTime = startPosSec;
@@ -227,8 +265,10 @@ export class EngineA {
     this.fallbackAudio.src = source.url;
     this.fallbackAudio.volume = this.muted ? 0 : this.volume;
     this.fallbackAudio.playbackRate = this.playbackRate;
-    (this.fallbackAudio as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch =
-      this.preservesPitch;
+    if (Math.abs(this.playbackRate - 1) > 0.001) {
+      (this.fallbackAudio as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch =
+        this.preservesPitch;
+    }
     if (startPosSec > 0) {
       this.fallbackAudio.currentTime = startPosSec;
     }
@@ -319,7 +359,9 @@ export class EngineA {
   }
 
   async resume(): Promise<void> {
-    this.dsp.ensureInitialized();
+    if (!this.usingFallback) {
+      this.dsp.ensureInitialized();
+    }
     const el = this.usingFallback ? this.fallbackAudio : this.decks[this.activeDeck];
     await el.play();
   }
@@ -335,6 +377,7 @@ export class EngineA {
 
   stopAll(): void {
     this.cancelCrossfade();
+    this.currentSource = null;
     this.decks[0].pause();
     this.decks[1].pause();
     this.decks[0].removeAttribute('src');

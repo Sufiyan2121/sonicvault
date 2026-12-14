@@ -67,15 +67,32 @@ export const VisualizerCanvas: React.FC<VisualizerCanvasProps> = ({
       const accent =
         getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#1ed760';
 
-      if (document.hidden || status !== 'playing' || !analyser || prefersReducedMotion) {
+      if (document.hidden || status !== 'playing' || prefersReducedMotion) {
         drawIdle(w, h, accent);
         return;
       }
 
+      const useLiveAnalyser = Boolean(analyser) && playbackRouter.isEngineADspActive();
+      const fillFallbackFreq = (arr: Uint8Array) => {
+        const t = performance.now() / 220;
+        for (let i = 0; i < arr.length; i++) {
+          const wave = Math.sin(t + i * 0.42) * 0.35 + Math.cos(t * 0.65 - i * 0.25) * 0.25 + 0.4;
+          arr[i] = Math.max(12, Math.min(245, Math.round(wave * 220)));
+        }
+      };
+      const fillFallbackWave = (arr: Uint8Array) => {
+        const t = performance.now() / 160;
+        for (let i = 0; i < arr.length; i++) {
+          const s = Math.sin(t + i * 0.32) * 38 + Math.cos(t * 1.3 - i * 0.14) * 18;
+          arr[i] = Math.max(0, Math.min(255, Math.round(128 + s)));
+        }
+      };
+
       ctx.clearRect(0, 0, w, h);
 
       if (visualizerStyle === 'bars') {
-        analyser.getByteFrequencyData(dataArray);
+        if (useLiveAnalyser && analyser) analyser.getByteFrequencyData(dataArray);
+        else fillFallbackFreq(dataArray);
         const bars = 48;
         const barSlot = w / bars;
         const barW = Math.max(2, barSlot * 0.62);
@@ -97,7 +114,8 @@ export const VisualizerCanvas: React.FC<VisualizerCanvasProps> = ({
           ctx.globalAlpha = 1;
         }
       } else if (visualizerStyle === 'wave') {
-        analyser.getByteTimeDomainData(dataArray);
+        if (useLiveAnalyser && analyser) analyser.getByteTimeDomainData(dataArray);
+        else fillFallbackWave(dataArray);
         ctx.lineWidth = Math.max(2, 2.5 * dpr);
         ctx.strokeStyle = accent;
         ctx.beginPath();
@@ -112,7 +130,8 @@ export const VisualizerCanvas: React.FC<VisualizerCanvasProps> = ({
         }
         ctx.stroke();
       } else {
-        analyser.getByteFrequencyData(dataArray);
+        if (useLiveAnalyser && analyser) analyser.getByteFrequencyData(dataArray);
+        else fillFallbackFreq(dataArray);
         const cx = w / 2;
         const cy = h / 2;
         const baseRadius = Math.min(w, h) * 0.24;
