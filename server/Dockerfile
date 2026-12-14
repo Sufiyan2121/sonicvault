@@ -6,7 +6,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 \
     python3-pip \
   && pip3 install --no-cache-dir --break-system-packages -U "yt-dlp[default]" \
-  && printf -- "--js-runtimes node\n" > /etc/yt-dlp.conf \
+  && printf -- "--js-runtimes node\n--remote-components ejs:github\n" > /etc/yt-dlp.conf \
   && yt-dlp --version \
   && ffmpeg -version \
   && rm -rf /var/lib/apt/lists/*

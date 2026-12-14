@@ -58,9 +58,6 @@ export function formatConverterError(rawMessage) {
   if (lower.includes('sign in to confirm') || lower.includes('not a bot')) {
     return 'YouTube blocked this cloud IP with a bot check. Try again later or use a different track.';
   }
-  if (lower.includes('failed to extract any player response')) {
-    return 'YouTube refused the player response from this server IP. Try again or pick another YouTube upload.';
-  }
   if (lower.includes('private video') || lower.includes('video unavailable')) {
     return 'This YouTube video is private or unavailable.';
   }
@@ -70,7 +67,11 @@ export function formatConverterError(rawMessage) {
   if (lower.includes('enoent')) {
     return 'Converter binary (yt-dlp or ffmpeg) is missing on the server.';
   }
-  return msg.split('\n').pop()?.slice(0, 220) || 'Conversion failed.';
+  const cleanedLines = msg
+    .split('\n')
+    .map((l) => l.replace(/;\s*please report this issue on.*$/i, '').trim())
+    .filter(Boolean);
+  return cleanedLines.slice(-2).join(' | ').slice(0, 260) || 'Conversion failed.';
 }
 
 export async function getBinaryHealth({ ytdlpBin = 'yt-dlp', ffmpegBin = 'ffmpeg' } = {}) {
@@ -375,9 +376,11 @@ export class ConverterJobManager {
       this.closeSubscribers(job);
     } catch (err) {
       if (job.cancelled) return;
+      const rawErr = err instanceof Error ? err.message : String(err);
+      console.error(`[converter] job ${job.id} (${job.videoId}) failed:`, rawErr);
       this.updateJob(job, {
         stage: 'error',
-        error: formatConverterError(err instanceof Error ? err.message : String(err)),
+        error: formatConverterError(rawErr),
       });
       this.closeSubscribers(job);
       this.removeJobDir(job);
