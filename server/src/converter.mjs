@@ -58,6 +58,9 @@ export function formatConverterError(rawMessage) {
   if (lower.includes('sign in to confirm') || lower.includes('not a bot')) {
     return 'YouTube blocked this cloud IP with a bot check. Try again later or use a different track.';
   }
+  if (lower.includes('failed to extract any player response')) {
+    return 'YouTube refused the player response from this server IP. Try again or pick another YouTube upload.';
+  }
   if (lower.includes('private video') || lower.includes('video unavailable')) {
     return 'This YouTube video is private or unavailable.';
   }
