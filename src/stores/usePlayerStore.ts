@@ -3,6 +3,7 @@ import { repos } from '../db/repositories';
 import { DEFAULT_PLAYBACK_SESSION } from '../db/seed';
 import type { AbLoopState, PlaybackStatus, RepeatMode, ShuffleMode } from '../types/audio';
 import type { PlaybackSession } from '../types/settings';
+import { interleaveSmartRecommendations } from '../utils/smartShuffle';
 import { usePlaybackTimeStore } from './usePlaybackTimeStore';
 
 function fisherYatesShuffle(ids: string[], pinnedFirstId?: string | null): string[] {
@@ -19,6 +20,7 @@ interface PlayerState {
   originalQueueIds: string[];
   activeQueueIds: string[];
   priorityQueueIds: string[];
+  smartRecommendedIds: string[];
   currentIndex: number;
   currentTrackId: string | null;
   repeatMode: RepeatMode;
@@ -37,6 +39,7 @@ interface PlayerState {
   reorderPriorityQueue: (fromIndex: number, toIndex: number) => void;
   clearQueue: () => void;
   toggleShuffle: (smart?: boolean) => void;
+  applySmartRecommendations: (recIds: string[]) => void;
   cycleRepeat: () => void;
   setVolume: (volume: number) => void;
   toggleMuted: () => void;
@@ -50,6 +53,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   originalQueueIds: [],
   activeQueueIds: [],
   priorityQueueIds: [],
+  smartRecommendedIds: [],
   currentIndex: -1,
   currentTrackId: null,
   repeatMode: 'off',
@@ -104,6 +108,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     set({
       originalQueueIds: original,
       activeQueueIds: active,
+      smartRecommendedIds: [],
       currentIndex: idx,
       currentTrackId: startTrackId,
       abLoop: { pointASec: null, pointBSec: null, active: false },
@@ -164,9 +169,23 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       set({
         shuffleMode: 'off',
         activeQueueIds: restored,
+        smartRecommendedIds: [],
         currentIndex: currentTrackId ? Math.max(0, restored.indexOf(currentTrackId)) : -1,
       });
     }
+    void get().persistSession();
+  },
+
+  applySmartRecommendations: (recIds) => {
+    const { activeQueueIds, currentTrackId, shuffleMode } = get();
+    if (shuffleMode === 'off' || recIds.length === 0) return;
+    const merged = interleaveSmartRecommendations(activeQueueIds, recIds, 3);
+    set({
+      shuffleMode: 'smart',
+      activeQueueIds: merged,
+      smartRecommendedIds: recIds,
+      currentIndex: currentTrackId ? Math.max(0, merged.indexOf(currentTrackId)) : -1,
+    });
     void get().persistSession();
   },
 

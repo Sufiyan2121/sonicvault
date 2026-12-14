@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   Check,
@@ -6,6 +6,7 @@ import {
   Disc3,
   Download,
   ListPlus,
+  MoreVertical,
   Pencil,
   Play,
   Sparkles,
@@ -22,6 +23,7 @@ import { useToastStore } from '../../stores/useToastStore';
 import type { Track } from '../../types/music';
 import { useTrackArtworkUrl } from '../../utils/artworkCache';
 import { formatDuration } from '../../utils/formatTime';
+import { TrackContextMenu } from './ContextMenu';
 import { SourceBadge } from './SourceBadge';
 
 interface TrackRowProps {
@@ -33,6 +35,7 @@ interface TrackRowProps {
   onPlay: () => void;
   onQueue: () => void;
   onToggleLike: () => void;
+  onOpenMenu: (x: number, y: number) => void;
   onEdit?: (track: Track) => void;
   onDelete?: (track: Track) => void;
   onResolveFull?: (track: Track) => void;
@@ -48,6 +51,7 @@ const TrackRow: React.FC<TrackRowProps> = ({
   onPlay,
   onQueue,
   onToggleLike,
+  onOpenMenu,
   onEdit,
   onDelete,
   onResolveFull,
@@ -65,10 +69,14 @@ const TrackRow: React.FC<TrackRowProps> = ({
         }
       }}
       onDoubleClick={onPlay}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onOpenMenu(e.clientX, e.clientY);
+      }}
       className={`group grid items-center gap-3 px-2 sm:px-3 h-16 sm:h-14 rounded-md transition-colors cursor-pointer ${
         selectable
-          ? 'grid-cols-[24px_minmax(0,1fr)_auto] sm:grid-cols-[24px_32px_minmax(0,2fr)_minmax(0,1.2fr)_100px_130px]'
-          : 'grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[32px_minmax(0,2fr)_minmax(0,1.2fr)_100px_130px]'
+          ? 'grid-cols-[24px_minmax(0,1fr)_auto] sm:grid-cols-[24px_32px_minmax(0,2fr)_minmax(0,1.2fr)_100px_145px]'
+          : 'grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[32px_minmax(0,2fr)_minmax(0,1.2fr)_100px_145px]'
       } ${isSelected ? 'bg-[#2a2a2a]' : 'hover:bg-white/10 active:bg-white/15'}`}
     >
       {selectable && (
@@ -145,7 +153,6 @@ const TrackRow: React.FC<TrackRowProps> = ({
         className="flex items-center justify-end gap-1 sm:gap-1.5"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Save / Remove Offline for Audius */}
         {track.sourceType === 'audius' && (
           <button
             type="button"
@@ -166,7 +173,6 @@ const TrackRow: React.FC<TrackRowProps> = ({
           </button>
         )}
 
-        {/* Find Full Version for 30s Previews */}
         {track.sourceType === 'itunes_preview' && onResolveFull && (
           <button
             type="button"
@@ -205,7 +211,7 @@ const TrackRow: React.FC<TrackRowProps> = ({
           onClick={onQueue}
           title="Add to queue"
           aria-label={`Add ${track.title} to queue`}
-          className="sm:opacity-0 sm:group-hover:opacity-100 p-1.5 text-[var(--text-secondary)] hover:text-white transition-opacity"
+          className="hidden sm:inline-flex sm:opacity-0 sm:group-hover:opacity-100 p-1.5 text-[var(--text-secondary)] hover:text-white transition-opacity"
         >
           <ListPlus className="w-3.5 h-3.5" />
         </button>
@@ -215,7 +221,7 @@ const TrackRow: React.FC<TrackRowProps> = ({
             type="button"
             onClick={() => onEdit(track)}
             aria-label={`Edit ${track.title}`}
-            className="sm:opacity-0 sm:group-hover:opacity-100 p-1.5 text-[var(--text-secondary)] hover:text-white transition-opacity"
+            className="hidden sm:inline-flex sm:opacity-0 sm:group-hover:opacity-100 p-1.5 text-[var(--text-secondary)] hover:text-white transition-opacity"
           >
             <Pencil className="w-3.5 h-3.5" />
           </button>
@@ -226,14 +232,28 @@ const TrackRow: React.FC<TrackRowProps> = ({
             type="button"
             onClick={() => onDelete(track)}
             aria-label={`Delete ${track.title}`}
-            className="sm:opacity-0 sm:group-hover:opacity-100 p-1.5 text-[var(--text-secondary)] hover:text-rose-400 transition-opacity"
+            className="hidden sm:inline-flex sm:opacity-0 sm:group-hover:opacity-100 p-1.5 text-[var(--text-secondary)] hover:text-rose-400 transition-opacity"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
         )}
 
+        <button
+          type="button"
+          onClick={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            onOpenMenu(rect.left, rect.bottom + 4);
+          }}
+          aria-label={`More options for ${track.title}`}
+          className="p-1.5 text-[var(--text-secondary)] hover:text-white sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
+        >
+          <MoreVertical className="w-4 h-4" />
+        </button>
+
         <span className="hidden sm:inline-block font-mono-tabular text-xs text-[var(--text-secondary)] w-10 text-right">
-          {formatDuration(track.durationSec)}
+          {track.sourceType === 'youtube' && track.durationSec === 0
+            ? '--:--'
+            : formatDuration(track.durationSec)}
         </span>
       </div>
     </div>
@@ -246,6 +266,7 @@ interface VirtualizedTrackTableProps {
   onEditTrack?: (track: Track) => void;
   onDeleteTrack?: (track: Track) => void;
   onResolveFull?: (track: Track) => void;
+  onRemoveFromPlaylistAt?: (index: number) => void;
 }
 
 export const VirtualizedTrackTable: React.FC<VirtualizedTrackTableProps> = ({
@@ -254,6 +275,7 @@ export const VirtualizedTrackTable: React.FC<VirtualizedTrackTableProps> = ({
   onEditTrack,
   onDeleteTrack,
   onResolveFull,
+  onRemoveFromPlaylistAt,
 }) => {
   const parentRef = useRef<HTMLDivElement>(null);
   const currentTrackId = usePlayerStore((s) => s.currentTrackId);
@@ -262,6 +284,12 @@ export const VirtualizedTrackTable: React.FC<VirtualizedTrackTableProps> = ({
   const toggleTrackSelection = useLibraryStore((s) => s.toggleTrackSelection);
   const upsertTracks = useLibraryStore((s) => s.upsertTracks);
   const toggleLikeTrack = useLibraryStore((s) => s.toggleLikeTrack);
+
+  const [menuState, setMenuState] = useState<{
+    track: Track;
+    index: number;
+    pos: { x: number; y: number };
+  } | null>(null);
 
   const rowVirtualizer = useVirtualizer({
     count: tracks.length,
@@ -291,8 +319,8 @@ export const VirtualizedTrackTable: React.FC<VirtualizedTrackTableProps> = ({
       <div
         className={`hidden sm:grid items-center gap-3 px-3 py-2 border-b border-white/10 text-xs font-medium text-[var(--text-secondary)] ${
           selectable
-            ? 'grid-cols-[24px_32px_minmax(0,2fr)_minmax(0,1.2fr)_100px_130px]'
-            : 'grid-cols-[32px_minmax(0,2fr)_minmax(0,1.2fr)_100px_130px]'
+            ? 'grid-cols-[24px_32px_minmax(0,2fr)_minmax(0,1.2fr)_100px_145px]'
+            : 'grid-cols-[32px_minmax(0,2fr)_minmax(0,1.2fr)_100px_145px]'
         }`}
       >
         {selectable && <span />}
@@ -312,7 +340,7 @@ export const VirtualizedTrackTable: React.FC<VirtualizedTrackTableProps> = ({
             const track = tracks[virtualRow.index];
             return (
               <div
-                key={track.id}
+                key={`${track.id}:${virtualRow.index}`}
                 style={{
                   position: 'absolute',
                   top: 0,
@@ -331,6 +359,9 @@ export const VirtualizedTrackTable: React.FC<VirtualizedTrackTableProps> = ({
                   onPlay={() => void playbackRouter.playTracksList(tracks, track.id)}
                   onQueue={() => void handleQueue(track)}
                   onToggleLike={() => void handleToggleLike(track)}
+                  onOpenMenu={(x, y) =>
+                    setMenuState({ track, index: virtualRow.index, pos: { x, y } })
+                  }
                   onEdit={onEditTrack}
                   onDelete={onDeleteTrack}
                   onResolveFull={onResolveFull}
@@ -341,6 +372,19 @@ export const VirtualizedTrackTable: React.FC<VirtualizedTrackTableProps> = ({
           })}
         </div>
       </div>
+
+      <TrackContextMenu
+        track={menuState?.track ?? null}
+        position={menuState?.pos ?? null}
+        onClose={() => setMenuState(null)}
+        onEdit={onEditTrack}
+        onResolveFull={onResolveFull}
+        onRemoveFromPlaylist={
+          onRemoveFromPlaylistAt && menuState
+            ? () => onRemoveFromPlaylistAt(menuState.index)
+            : undefined
+        }
+      />
     </div>
   );
 };

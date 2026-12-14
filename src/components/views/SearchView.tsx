@@ -201,45 +201,33 @@ export const SearchView: React.FC = () => {
         )}
       </div>
 
-      {/* Desktop Toolbar Row */}
-      <div className="hidden lg:flex items-center justify-between gap-3">
-        <div className="max-w-xl flex-1 relative">
-          <Search className="w-4 h-4 text-[var(--text-secondary)] absolute left-4 top-1/2 -translate-y-1/2" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search songs, artists, Audius, Charts, or paste a YouTube URL..."
-            className="w-full pl-10 pr-4 py-2.5 rounded-full bg-[#242424] text-sm text-white placeholder:text-[var(--text-secondary)] outline-none focus:ring-2 focus:ring-white"
-          />
+      {/* Source Chips + Desktop Add YouTube Button */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          {SOURCE_TABS.map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setActiveTab(tab)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-medium shrink-0 transition-colors ${
+                activeTab === tab
+                  ? 'bg-[var(--accent)] lg:bg-white text-black font-bold'
+                  : 'bg-[#232323] text-white hover:bg-[#2a2a2a]'
+              }`}
+            >
+              {tab}
+            </button>
+          ))}
         </div>
 
         <button
           type="button"
           onClick={() => setYtModalOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#242424] hover:bg-[#333] text-xs font-bold text-white"
+          className="hidden lg:inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#242424] hover:bg-[#333] text-xs font-bold text-white shrink-0"
         >
           <Youtube className="w-4 h-4 text-rose-400" />
           <span>Add YouTube Link</span>
         </button>
-      </div>
-
-      {/* Source Chips */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
-        {SOURCE_TABS.map((tab) => (
-          <button
-            key={tab}
-            type="button"
-            onClick={() => setActiveTab(tab)}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-medium shrink-0 transition-colors ${
-              activeTab === tab
-                ? 'bg-[var(--accent)] lg:bg-white text-black font-bold'
-                : 'bg-[#232323] text-white hover:bg-[#2a2a2a]'
-            }`}
-          >
-            {tab}
-          </button>
-        ))}
       </div>
 
       {/* Direct YouTube URL Detection Banner */}
@@ -275,7 +263,7 @@ export const SearchView: React.FC = () => {
           ) : combinedResults.length > 0 ? (
             <>
               {topTrack && (
-                <section className="grid grid-cols-1 lg:grid-cols-[340px_1fr] gap-5">
+                <section className="grid grid-cols-1 lg:grid-cols-[340px_1fr] items-start gap-5">
                   <div
                     onClick={() => void playbackRouter.playTracksList(combinedResults, topTrack.id)}
                     className="group p-5 rounded-lg bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer relative"

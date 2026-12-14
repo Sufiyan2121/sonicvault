@@ -7,6 +7,7 @@ import { useUiStore } from '../../stores/useUiStore';
 import type { RightDrawerTab } from '../../types/shell';
 import { useTrackArtworkUrl } from '../../utils/artworkCache';
 import { AudioFxPanel } from '../player/AudioFxPanel';
+import { LyricsPanel } from '../player/LyricsPanel';
 import { QueuePanel } from '../player/QueuePanel';
 
 const TABS: { id: RightDrawerTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
@@ -193,21 +194,7 @@ export const RightDrawer: React.FC = () => {
 
         {activeRightTab === 'queue' && <QueuePanel />}
 
-        {activeRightTab === 'lyrics' && (
-          <div className="p-5 rounded-lg bg-[#6c2b47] text-white space-y-3 min-h-[260px]">
-            <div className="text-xs font-bold uppercase tracking-wider text-white/75">
-              Synced Lyrics • LRCLIB
-            </div>
-            <p className="text-lg font-bold leading-snug">
-              {currentTrack
-                ? `Lyrics lookup for "${currentTrack.title}" connects in Phase 6.`
-                : 'Play any track to view live karaoke-synced lyrics here.'}
-            </p>
-            <p className="text-sm text-white/70">
-              Tap any lyric line to seek straight to that moment—even offline when cached.
-            </p>
-          </div>
-        )}
+        {activeRightTab === 'lyrics' && <LyricsPanel compact />}
 
         {activeRightTab === 'audio-fx' && <AudioFxPanel />}
       </div>

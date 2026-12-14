@@ -15,6 +15,7 @@ import { useUiStore } from '../../stores/useUiStore';
 import type { LibraryFilterChip } from '../../types/shell';
 import { getVariantForPlaylistId, SonicArtwork } from '../common/SonicArtwork';
 import { MobileHeader } from '../layout/MobileHeader';
+import { CreatePlaylistModal } from '../library/CreatePlaylistModal';
 
 type ExtendedChip = Exclude<LibraryFilterChip, 'all'> | 'artists';
 type SortMode = 'recents' | 'alpha' | 'tracks';
@@ -32,18 +33,16 @@ export const MobileLibraryView: React.FC = () => {
   const tracksById = useLibraryStore((s) => s.tracksById);
   const trackOrder = useLibraryStore((s) => s.trackOrder);
   const getPlaylistTrackIds = useLibraryStore((s) => s.getPlaylistTrackIds);
-  const createPlaylist = useLibraryStore((s) => s.createPlaylist);
 
   const [activeChip, setActiveChip] = useState<ExtendedChip | 'all'>('all');
   const [sortMode, setSortMode] = useState<SortMode>('recents');
   const [gridView, setGridView] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [createModalOpen, setCreateModalOpen] = useState(false);
 
-  const handleCreatePlaylist = async () => {
-    const customCount = dbPlaylists.filter((p) => !p.isSmart).length + 1;
-    const created = await createPlaylist(`My Playlist #${customCount}`);
-    navigate('playlist', created.id);
+  const handleCreatePlaylist = () => {
+    setCreateModalOpen(true);
   };
 
   const cycleSort = () => {
@@ -323,6 +322,8 @@ export const MobileLibraryView: React.FC = () => {
           </button>
         </div>
       )}
+
+      <CreatePlaylistModal open={createModalOpen} onClose={() => setCreateModalOpen(false)} />
     </div>
   );
 };

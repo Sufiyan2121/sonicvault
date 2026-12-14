@@ -15,6 +15,7 @@ import { useLibraryStore } from '../../stores/useLibraryStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { LibraryFilterChip } from '../../types/shell';
 import { getVariantForPlaylistId, SonicArtwork } from '../common/SonicArtwork';
+import { CreatePlaylistModal } from '../library/CreatePlaylistModal';
 
 const FILTER_CHIPS: { id: Exclude<LibraryFilterChip, 'all'>; label: string }[] = [
   { id: 'playlists', label: 'Playlists' },
@@ -40,9 +41,9 @@ export const Sidebar: React.FC = () => {
 
   const dbPlaylists = useLibraryStore((s) => s.playlists);
   const getPlaylistTrackIds = useLibraryStore((s) => s.getPlaylistTrackIds);
-  const createPlaylist = useLibraryStore((s) => s.createPlaylist);
 
   const [searchOpen, setSearchOpen] = useState(false);
+  const [createModalOpen, setCreateModalOpen] = useState(false);
   const draggingRef = useRef(false);
 
   const handleResizeStart = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -67,10 +68,8 @@ export const Sidebar: React.FC = () => {
     window.addEventListener('mouseup', onUp);
   };
 
-  const handleCreatePlaylist = async () => {
-    const customCount = dbPlaylists.filter((p) => !p.isSmart).length + 1;
-    const created = await createPlaylist(`My Playlist #${customCount}`);
-    navigate('playlist', created.id);
+  const handleCreatePlaylist = () => {
+    setCreateModalOpen(true);
   };
 
   const sidebarItems =
@@ -317,6 +316,8 @@ export const Sidebar: React.FC = () => {
           className="absolute top-0 right-0 w-1 h-full cursor-col-resize hover:bg-white/30 transition-colors"
         />
       )}
+
+      <CreatePlaylistModal open={createModalOpen} onClose={() => setCreateModalOpen(false)} />
     </aside>
   );
 };

@@ -21,6 +21,7 @@ import { useLibraryStore } from '../../stores/useLibraryStore';
 import { usePlayerStore } from '../../stores/usePlayerStore';
 import { useUiStore } from '../../stores/useUiStore';
 import { useTrackArtworkUrl } from '../../utils/artworkCache';
+import { MiniPipPlayer } from '../player/MiniPipPlayer';
 import { ScrubBar } from '../player/ScrubBar';
 import { SleepTimerPopover } from '../player/SleepTimerPopover';
 import { VolumeSlider } from '../player/VolumeSlider';
@@ -52,7 +53,7 @@ export const BottomPlayerBar: React.FC = () => {
   return (
     <footer
       aria-label="Playback bar"
-      className="hidden lg:grid grid-cols-[minmax(220px,30%)_minmax(360px,40%)_minmax(220px,30%)] items-center h-[80px] px-4 bg-[var(--bg-canvas)] shrink-0 z-30"
+      className="hidden lg:grid grid-cols-[minmax(220px,30%)_minmax(360px,40%)_minmax(220px,30%)] items-center h-[84px] px-4 py-1.5 bg-[var(--bg-canvas)] shrink-0 z-30"
     >
       {/* Left: 56x56 Album Art, Title, Artist & Spotify Green Check Circle */}
       <div className="flex items-center gap-3.5 min-w-0 pr-4">
@@ -236,6 +237,8 @@ export const BottomPlayerBar: React.FC = () => {
         <SleepTimerPopover />
 
         <VolumeSlider />
+
+        <MiniPipPlayer />
 
         <button
           type="button"

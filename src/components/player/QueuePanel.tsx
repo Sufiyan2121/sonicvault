@@ -13,7 +13,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Disc3, GripVertical, ListPlus, Trash2, X } from 'lucide-react';
+import { Disc3, GripVertical, ListPlus, Sparkles, Trash2, X } from 'lucide-react';
 import { playbackRouter } from '../../audio/PlaybackRouter';
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { usePlayerStore } from '../../stores/usePlayerStore';
@@ -95,6 +95,7 @@ export const QueuePanel: React.FC = () => {
   const currentTrackId = usePlayerStore((s) => s.currentTrackId);
   const priorityQueueIds = usePlayerStore((s) => s.priorityQueueIds);
   const activeQueueIds = usePlayerStore((s) => s.activeQueueIds);
+  const smartRecommendedIds = usePlayerStore((s) => s.smartRecommendedIds);
   const currentIndex = usePlayerStore((s) => s.currentIndex);
   const removeFromPriorityQueue = usePlayerStore((s) => s.removeFromPriorityQueue);
   const reorderPriorityQueue = usePlayerStore((s) => s.reorderPriorityQueue);
@@ -238,7 +239,15 @@ export const QueuePanel: React.FC = () => {
                     <Disc3 className="w-4 h-4 text-[var(--text-secondary)]" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs font-medium text-white truncate">{track.title}</div>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-xs font-medium text-white truncate">{track.title}</span>
+                      {smartRecommendedIds.includes(track.id) && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-[var(--accent-soft)] text-[var(--accent)] text-[9px] font-bold shrink-0">
+                          <Sparkles className="w-2.5 h-2.5" />
+                          SMART
+                        </span>
+                      )}
+                    </div>
                     <div className="text-[11px] text-[var(--text-secondary)] truncate">
                       {track.artist}
                     </div>
