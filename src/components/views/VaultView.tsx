@@ -265,7 +265,7 @@ export const VaultView: React.FC = () => {
       {/* Body: Filters, Search, Sort & Track List */}
       <div className="p-4 sm:p-6 pt-3 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
             {(
               [
                 ['all', 'All'],

@@ -152,7 +152,7 @@ export const MobileLibraryView: React.FC = () => {
       )}
 
       {/* Filter Chips */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
         {activeChip !== 'all' && (
           <button
             type="button"

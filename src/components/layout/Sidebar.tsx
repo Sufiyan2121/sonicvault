@@ -176,7 +176,7 @@ export const Sidebar: React.FC = () => {
 
       {/* Filter Pills Row (Spotify Exact Chips) */}
       {!sidebarCollapsed && (
-        <div className="px-3 pb-2 flex items-center gap-2 overflow-x-auto">
+        <div className="px-3 pb-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
           {libraryFilter !== 'all' && (
             <button
               type="button"

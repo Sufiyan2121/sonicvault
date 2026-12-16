@@ -262,7 +262,7 @@ export const SearchView: React.FC = () => {
 
       {/* Source Chips + Desktop Add YouTube Button */}
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
           {SOURCE_TABS.map((tab) => (
             <button
               key={tab}

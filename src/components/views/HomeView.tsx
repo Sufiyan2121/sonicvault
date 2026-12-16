@@ -268,7 +268,7 @@ export const HomeView: React.FC = () => {
   const renderSkeletonShelf = (title: string) => (
     <section className="space-y-3">
       <div className="text-lg sm:text-xl font-extrabold text-white">{title}</div>
-      <div className="flex gap-3.5 overflow-x-auto pb-2 lg:grid lg:grid-cols-5">
+      <div className="flex gap-3.5 overflow-x-auto no-scrollbar pb-2 lg:grid lg:grid-cols-5">
         {[1, 2, 3, 4, 5].map((i) => (
           <div
             key={i}
