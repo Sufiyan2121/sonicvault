@@ -11,6 +11,8 @@ export interface AppSettings {
   playbackRate: number;
   youtubeApiKey: string;
   converterApiUrl?: string;
+  rapidApiKey?: string;
+  rapidApiHost?: string;
   activeEqPresetId: string;
   eqBypassed: boolean;
   smartShuffleEnabled: boolean;

@@ -1,3 +1,6 @@
+import dns from 'node:dns/promises';
+import net from 'node:net';
+
 const ALLOWED_YOUTUBE_HOSTS = new Set([
   'youtube.com',
   'm.youtube.com',
@@ -101,4 +104,81 @@ export function isOriginAllowed(origin, allowedSet) {
 export function sanitizeHeaderValue(value, fallback = '') {
   if (typeof value !== 'string') return fallback;
   return value.replace(/[\r\n]+/g, ' ').trim().slice(0, 200) || fallback;
+}
+
+export function isPrivateOrReservedIp(ip) {
+  const version = net.isIP(ip);
+  if (!version) return true;
+
+  if (version === 4) {
+    const parts = ip.split('.').map(Number);
+    if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+      return true;
+    }
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a >= 224) return true;
+    return false;
+  }
+
+  const lower = ip.toLowerCase();
+  if (lower === '::' || lower === '::1') return true;
+  if (lower.startsWith('fe80:') || lower.startsWith('fc') || lower.startsWith('fd')) return true;
+  if (lower.startsWith('::ffff:')) {
+    return isPrivateOrReservedIp(lower.slice('::ffff:'.length));
+  }
+  return false;
+}
+
+/**
+ * Validates external HTTPS audio CDN URLs before proxying them, blocking
+ * localhost, private networks, and DNS-rebound internal addresses.
+ */
+export async function validateAudioProxyUrl(rawUrl, options = {}) {
+  if (typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.length > 1024) return null;
+
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== 'https:') return null;
+  if (parsed.username || parsed.password) return null;
+
+  const host = parsed.hostname.toLowerCase();
+  if (
+    !host ||
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal')
+  ) {
+    return null;
+  }
+
+  if (net.isIP(host)) {
+    return isPrivateOrReservedIp(host) ? null : parsed.toString();
+  }
+
+  if (options.skipDnsLookup) {
+    return parsed.toString();
+  }
+
+  try {
+    const records = await dns.lookup(host, { all: true });
+    if (!records.length || records.some((r) => isPrivateOrReservedIp(r.address))) {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
 }

@@ -1,7 +1,12 @@
 import http from 'node:http';
+import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { ConverterJobManager, getBinaryHealth, searchYouTubeCatalog } from './converter.mjs';
-import { isOriginAllowed, parseAllowedOrigins } from './validation.mjs';
+import {
+  isOriginAllowed,
+  parseAllowedOrigins,
+  validateAudioProxyUrl,
+} from './validation.mjs';
 
 function sendJson(res, statusCode, payload) {
   const body = JSON.stringify(payload);
@@ -46,6 +51,8 @@ export function createConverterServer(options = {}) {
   const jobManager = options.jobManager ?? new ConverterJobManager(options);
   const healthFn = options.getBinaryHealth ?? getBinaryHealth;
   const searchFn = options.searchYouTube ?? searchYouTubeCatalog;
+  const fetchFn = options.fetchImpl ?? globalThis.fetch;
+  const validateProxyFn = options.validateAudioProxyUrl ?? validateAudioProxyUrl;
 
   const rateWindows = new Map();
   const maxJobsPerMinute = Number(options.maxJobsPerMinute || process.env.MAX_JOBS_PER_MINUTE || 10);
@@ -102,6 +109,88 @@ export function createConverterServer(options = {}) {
         }
         const items = await searchFn(q, { limit });
         sendJson(res, 200, { items });
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/converter/proxy-status') {
+        const target = await validateProxyFn(url.searchParams.get('url') || '');
+        if (!target) {
+          sendJson(res, 400, { error: 'Invalid or disallowed audio URL' });
+          return;
+        }
+        let upstream = await fetchFn(target, {
+          method: 'HEAD',
+          redirect: 'manual',
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (upstream.status === 405) {
+          upstream = await fetchFn(target, {
+            method: 'GET',
+            headers: { Range: 'bytes=0-0' },
+            redirect: 'manual',
+            signal: AbortSignal.timeout(10_000),
+          });
+        }
+        const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
+        const ready =
+          (upstream.status === 200 || upstream.status === 206) &&
+          !contentType.includes('text/html');
+        const contentLength = Number(upstream.headers.get('content-length') || 0) || null;
+        sendJson(res, 200, {
+          ready,
+          status: upstream.status,
+          contentLength,
+        });
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/converter/proxy-audio') {
+        const target = await validateProxyFn(url.searchParams.get('url') || '');
+        if (!target) {
+          sendJson(res, 400, { error: 'Invalid or disallowed audio URL' });
+          return;
+        }
+        const upstream = await fetchFn(target, {
+          method: 'GET',
+          redirect: 'manual',
+          signal: AbortSignal.timeout(60_000),
+        });
+        if (!upstream.ok || !upstream.body) {
+          sendJson(res, upstream.status === 404 ? 404 : 502, {
+            error:
+              upstream.status === 404
+                ? 'Audio file is still encoding'
+                : `Upstream CDN returned ${upstream.status}`,
+          });
+          return;
+        }
+        const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
+        if (contentType.includes('text/html')) {
+          sendJson(res, 502, { error: 'Upstream returned an HTML page instead of audio' });
+          return;
+        }
+        const contentLength = Number(upstream.headers.get('content-length') || 0);
+        if (contentLength > 100 * 1024 * 1024) {
+          sendJson(res, 413, { error: 'Audio file exceeds 100 MB proxy limit' });
+          return;
+        }
+
+        const headers = {
+          'Content-Type': 'audio/mpeg',
+          'Cache-Control': 'no-store',
+        };
+        if (contentLength > 0) {
+          headers['Content-Length'] = String(contentLength);
+        }
+        res.writeHead(200, headers);
+        const nodeStream = Readable.fromWeb(upstream.body);
+        nodeStream.on('error', () => {
+          if (!res.writableEnded) res.end();
+        });
+        req.on('close', () => {
+          if (!nodeStream.destroyed) nodeStream.destroy();
+        });
+        nodeStream.pipe(res);
         return;
       }
 

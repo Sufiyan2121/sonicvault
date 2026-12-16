@@ -173,4 +173,62 @@ describe('YouTube-to-MP3 Converter Service', () => {
     expect(storedAudio?.byteSize).toBe(mp3Bytes.byteLength);
     expect(useLibraryStore.getState().tracksById['yt:dQw4w9WgXcQ']?.isOfflineReady).toBe(true);
   });
+
+  it('converts a YouTube track via RapidAPI + Render CORS proxy and saves it to Offline Vault', async () => {
+    await useSettingsStore.getState().updateSettings({
+      converterApiUrl: 'https://sonicvault-converter.onrender.com',
+      rapidApiKey: 'test-rapid-key-123',
+      rapidApiHost: 'youtube-mp3-audio-video-downloader.p.rapidapi.com',
+    });
+
+    const mp3Bytes = new Uint8Array([0x49, 0x44, 0x33, 0x04, 0x00, 0x00, 0x02]);
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('youtube.com/oembed')) {
+        return new Response(
+          JSON.stringify({ title: 'Ashke', author_name: 'Karan Aujla' }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url.includes('youtube-mp3-audio-video-downloader.p.rapidapi.com/get_mp3_download_link/Pd1yGW_g2T8')) {
+        expect((init?.headers as Record<string, string>)['x-rapidapi-key']).toBe('test-rapid-key-123');
+        return new Response(
+          JSON.stringify({
+            file: 'https://s5-audio.12388101.xyz/dl_Pd1yGW_g2T8.mp3',
+            reserved_file: 'https://s5-audio.postixx.de/dl_Pd1yGW_g2T8.mp3',
+          }),
+          { status: 200, headers: { 'Content-Type': 'text/html; charset=UTF-8' } }
+        );
+      }
+      if (url.includes('/api/converter/proxy-status?')) {
+        return new Response(JSON.stringify({ ready: true, status: 200 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/converter/proxy-audio?')) {
+        return new Response(mp3Bytes, {
+          status: 200,
+          headers: { 'Content-Type': 'audio/mpeg' },
+        });
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    const saved = await convertYouTubeToVault({
+      urlOrId: 'https://www.youtube.com/watch?v=Pd1yGW_g2T8',
+      bitrate: '192k',
+    });
+
+    expect(saved.id).toBe('yt:Pd1yGW_g2T8');
+    expect(saved.title).toBe('Ashke');
+    expect(saved.artist).toBe('Karan Aujla');
+    expect(saved.isOfflineReady).toBe(true);
+    expect(saved.fileFormat).toBe('MP3');
+
+    const storedAudio = await db.audio_blobs.get('yt:Pd1yGW_g2T8');
+    expect(storedAudio?.byteSize).toBe(mp3Bytes.byteLength);
+  });
 });

@@ -80,6 +80,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   playbackRate: 1,
   youtubeApiKey: '',
   converterApiUrl: '',
+  rapidApiKey: '',
+  rapidApiHost: 'youtube-mp3-audio-video-downloader.p.rapidapi.com',
   activeEqPresetId: 'eq-flat',
   eqBypassed: false,
   smartShuffleEnabled: false,

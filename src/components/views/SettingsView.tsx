@@ -16,6 +16,7 @@ import {
   Youtube,
 } from 'lucide-react';
 import { formatBytes } from '../../db/storageQuota';
+import { DEFAULT_RAPIDAPI_HOST } from '../../services/converterService';
 import { testYouTubeApiKey } from '../../services/youtubeService';
 import { useAudioFxStore } from '../../stores/useAudioFxStore';
 import { useConverterStore } from '../../stores/useConverterStore';
@@ -46,6 +47,8 @@ export const SettingsView: React.FC = () => {
   const [ytGuideOpen, setYtGuideOpen] = useState(false);
   const [ytStatus, setYtStatus] = useState<string | null>(null);
   const [converterUrlDraft, setConverterUrlDraft] = useState(settings.converterApiUrl ?? '');
+  const [rapidKeyDraft, setRapidKeyDraft] = useState(settings.rapidApiKey ?? '');
+  const [showRapidKey, setShowRapidKey] = useState(false);
   const [converterNote, setConverterNote] = useState<string | null>(null);
 
   const converterHealth = useConverterStore((s) => s.health);
@@ -104,6 +107,23 @@ export const SettingsView: React.FC = () => {
       converterUrlDraft.trim() ? converterUrlDraft.trim() : undefined
     );
     setConverterNote(res.message);
+  };
+
+  const handleSaveRapidKey = async () => {
+    const cleanedKey = rapidKeyDraft.trim();
+    await updateSettings({
+      rapidApiKey: cleanedKey,
+      rapidApiHost: settings.rapidApiHost?.trim() || DEFAULT_RAPIDAPI_HOST,
+    });
+    setRapidKeyDraft(cleanedKey);
+    const res = await refreshConverterHealth(
+      converterUrlDraft.trim() ? converterUrlDraft.trim() : undefined
+    );
+    setConverterNote(
+      cleanedKey
+        ? `RapidAPI Key saved locally on this device — ${res.message}`
+        : 'RapidAPI Key cleared.'
+    );
   };
 
   return (
@@ -318,6 +338,43 @@ export const SettingsView: React.FC = () => {
           >
             {checkingConverter ? 'Checking...' : 'Test Connection'}
           </button>
+        </div>
+
+        <div className="space-y-2 pt-2 border-t border-white/10">
+          <div className="text-xs font-bold text-white">
+            RapidAPI Key (Managed YouTube-to-MP3 Provider)
+          </div>
+          <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+            Paste your <code className="text-white">x-rapidapi-key</code> from{' '}
+            <code className="text-white">youtube-mp3-audio-video-downloader</code> (stored only on this device). SonicVault calls RapidAPI from your browser and uses your Render URL above as a CORS-safe MP3 downloader.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[200px]">
+              <input
+                type={showRapidKey ? 'text' : 'password'}
+                value={rapidKeyDraft}
+                onChange={(e) => setRapidKeyDraft(e.target.value)}
+                placeholder="RapidAPI Key (optional if using local server)"
+                aria-label="RapidAPI Key"
+                className="w-full pl-3 pr-10 py-2 rounded bg-[#242424] text-xs text-white font-mono-tabular outline-none focus:ring-1 focus:ring-white"
+              />
+              <button
+                type="button"
+                onClick={() => setShowRapidKey((s) => !s)}
+                aria-label={showRapidKey ? 'Hide RapidAPI key' : 'Show RapidAPI key'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-secondary)] hover:text-white"
+              >
+                {showRapidKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleSaveRapidKey()}
+              className="px-4 py-2 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-black text-xs font-bold"
+            >
+              Save RapidAPI Key
+            </button>
+          </div>
         </div>
 
         {converterNote && (

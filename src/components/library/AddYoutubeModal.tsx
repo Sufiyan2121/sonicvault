@@ -183,9 +183,9 @@ export const AddYoutubeModal: React.FC<AddYoutubeModalProps> = ({
           <div className="text-[11px] text-[var(--text-secondary)] flex items-center justify-between gap-2">
             <span>
               {checkingHealth
-                ? 'Checking Render converter backend...'
+                ? 'Checking converter status...'
                 : health?.online
-                  ? `Converter ready (${health.ytdlpVersion ?? 'yt-dlp'})`
+                  ? health.message
                   : health?.message ?? 'Converter status unknown'}
             </span>
           </div>

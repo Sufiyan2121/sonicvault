@@ -4,9 +4,11 @@ import { formatConverterError } from '../src/converter.mjs';
 import { createConverterServer } from '../src/server.mjs';
 import {
   isOriginAllowed,
+  isPrivateOrReservedIp,
   normalizeBitrate,
   parseAllowedOrigins,
   parseAllowedYouTubeUrl,
+  validateAudioProxyUrl,
 } from '../src/validation.mjs';
 
 test('parseAllowedYouTubeUrl accepts standard YouTube formats and rejects non-YouTube URLs', () => {
@@ -172,6 +174,77 @@ test('HTTP server handles health, search, job creation, cancellation, and CORS c
       method: 'DELETE',
     });
     assert.equal(cancelRes.status, 200);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('validateAudioProxyUrl blocks private IPs and localhost while allowing public HTTPS URLs', async () => {
+  assert.equal(isPrivateOrReservedIp('127.0.0.1'), true);
+  assert.equal(isPrivateOrReservedIp('169.254.169.254'), true);
+  assert.equal(isPrivateOrReservedIp('192.168.1.10'), true);
+  assert.equal(isPrivateOrReservedIp('10.0.0.5'), true);
+  assert.equal(isPrivateOrReservedIp('::1'), true);
+  assert.equal(isPrivateOrReservedIp('8.8.8.8'), false);
+
+  assert.equal(await validateAudioProxyUrl('http://s5-audio.12388101.xyz/a.mp3'), null);
+  assert.equal(await validateAudioProxyUrl('https://localhost/a.mp3'), null);
+  assert.equal(await validateAudioProxyUrl('https://169.254.169.254/latest/meta-data'), null);
+  assert.equal(
+    await validateAudioProxyUrl('https://s5-audio.12388101.xyz/dl_test.mp3', {
+      skipDnsLookup: true,
+    }),
+    'https://s5-audio.12388101.xyz/dl_test.mp3'
+  );
+});
+
+test('proxy-status and proxy-audio stream RapidAPI CDN audio and reject invalid targets', async () => {
+  let probeAttempt = 0;
+  const server = createConverterServer({
+    validateAudioProxyUrl: (raw) => validateAudioProxyUrl(raw, { skipDnsLookup: true }),
+    fetchImpl: async (target, init) => {
+      assert.equal(target, 'https://s5-audio.12388101.xyz/dl_Pd1yGW_g2T8.mp3');
+      if (init?.method === 'HEAD') {
+        probeAttempt += 1;
+        if (probeAttempt === 1) {
+          return new Response(null, { status: 404 });
+        }
+        return new Response(null, {
+          status: 200,
+          headers: { 'content-type': 'application/octet-stream', 'content-length': '7' },
+        });
+      }
+      return new Response(new Uint8Array([0x49, 0x44, 0x33, 0x03, 0x00, 0x00, 0x01]), {
+        status: 200,
+        headers: { 'content-type': 'application/octet-stream', 'content-length': '7' },
+      });
+    },
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  const cdnUrl = encodeURIComponent('https://s5-audio.12388101.xyz/dl_Pd1yGW_g2T8.mp3');
+
+  try {
+    const ssrfRes = await fetch(
+      `${baseUrl}/api/converter/proxy-status?url=${encodeURIComponent('https://127.0.0.1/secret')}`
+    );
+    assert.equal(ssrfRes.status, 400);
+
+    const notReady = await (await fetch(`${baseUrl}/api/converter/proxy-status?url=${cdnUrl}`)).json();
+    assert.equal(notReady.ready, false);
+
+    const ready = await (await fetch(`${baseUrl}/api/converter/proxy-status?url=${cdnUrl}`)).json();
+    assert.equal(ready.ready, true);
+    assert.equal(ready.contentLength, 7);
+
+    const audioRes = await fetch(`${baseUrl}/api/converter/proxy-audio?url=${cdnUrl}`);
+    assert.equal(audioRes.status, 200);
+    assert.equal(audioRes.headers.get('content-type'), 'audio/mpeg');
+    const bytes = new Uint8Array(await audioRes.arrayBuffer());
+    assert.equal(bytes.length, 7);
+    assert.equal(bytes[0], 0x49);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
