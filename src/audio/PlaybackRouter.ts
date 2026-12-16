@@ -473,7 +473,7 @@ class PlaybackRouterController {
 
     // Engine A playback (Local, Offline, Audius, Previews)
     if (this.activeEngine === 'engineB') {
-      this.engineB.pause();
+      this.engineB.stop();
     }
 
     const source = await this.resolveEngineASource(track);

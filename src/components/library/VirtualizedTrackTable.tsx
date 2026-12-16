@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
+  CheckCircle2,
   Clock,
   Copy,
   Disc3,
@@ -16,10 +17,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { playbackRouter } from '../../audio/PlaybackRouter';
-import {
-  downloadTrackForOffline,
-  removeOfflineTrackCopy,
-} from '../../services/offlineDownloadService';
+import { downloadTrackForOffline } from '../../services/offlineDownloadService';
 import { copyYouTubeTrackLink } from '../../services/youtubeService';
 import { useConverterStore } from '../../stores/useConverterStore';
 import { useLibraryStore } from '../../stores/useLibraryStore';
@@ -47,6 +45,22 @@ interface TrackRowProps {
   onToggleSelect?: (trackId: string) => void;
 }
 
+const OfflineSavedBadgeButton: React.FC<{ title: string }> = ({ title }) => (
+  <button
+    type="button"
+    onClick={() =>
+      useToastStore
+        .getState()
+        .pushToast(`"${title}" is saved in Offline Vault (use ⋮ menu to remove)`, 'info')
+    }
+    title="Saved in Offline Vault"
+    aria-label={`${title} is saved in Offline Vault`}
+    className="p-1.5 text-[var(--accent)] transition-colors"
+  >
+    <CheckCircle2 className="w-3.5 h-3.5" />
+  </button>
+);
+
 const YouTubeOfflineButton: React.FC<{ track: Track }> = ({ track }) => {
   const job = useConverterStore((s) => s.jobsByVideoId[track.sourceId]);
   const startConversion = useConverterStore((s) => s.startConversion);
@@ -68,25 +82,17 @@ const YouTubeOfflineButton: React.FC<{ track: Track }> = ({ track }) => {
     );
   }
 
+  if (track.isOfflineReady) {
+    return <OfflineSavedBadgeButton title={track.title} />;
+  }
+
   return (
     <button
       type="button"
-      onClick={() =>
-        track.isOfflineReady
-          ? void removeOfflineTrackCopy(track)
-          : void startConversion(track.sourceId)
-      }
-      title={track.isOfflineReady ? 'Remove Offline MP3' : 'Convert & Save MP3 Offline'}
-      aria-label={
-        track.isOfflineReady
-          ? `Remove offline MP3 for ${track.title}`
-          : `Convert and save ${track.title} as MP3`
-      }
-      className={`p-1.5 transition-colors ${
-        track.isOfflineReady
-          ? 'text-[var(--accent)]'
-          : 'sm:opacity-0 sm:group-hover:opacity-100 text-[var(--text-secondary)] hover:text-white'
-      }`}
+      onClick={() => void startConversion(track.sourceId)}
+      title="Convert & Save MP3 Offline"
+      aria-label={`Convert and save ${track.title} as MP3`}
+      className="p-1.5 transition-colors sm:opacity-0 sm:group-hover:opacity-100 text-[var(--text-secondary)] hover:text-white"
     >
       <Download className="w-3.5 h-3.5" />
     </button>
@@ -203,25 +209,20 @@ const TrackRow: React.FC<TrackRowProps> = ({
         className="flex items-center justify-end gap-1 sm:gap-1.5"
         onClick={(e) => e.stopPropagation()}
       >
-        {(track.sourceType === 'audius' || track.sourceType === 'archive') && (
-          <button
-            type="button"
-            onClick={() =>
-              track.isOfflineReady
-                ? void removeOfflineTrackCopy(track)
-                : void downloadTrackForOffline(track)
-            }
-            title={track.isOfflineReady ? 'Remove Offline Copy' : 'Save for Offline'}
-            aria-label={track.isOfflineReady ? 'Remove Offline Copy' : 'Save for Offline'}
-            className={`p-1.5 transition-colors ${
-              track.isOfflineReady
-                ? 'text-[var(--accent)]'
-                : 'sm:opacity-0 sm:group-hover:opacity-100 text-[var(--text-secondary)] hover:text-white'
-            }`}
-          >
-            <Download className="w-3.5 h-3.5" />
-          </button>
-        )}
+        {(track.sourceType === 'audius' || track.sourceType === 'archive') &&
+          (track.isOfflineReady ? (
+            <OfflineSavedBadgeButton title={track.title} />
+          ) : (
+            <button
+              type="button"
+              onClick={() => void downloadTrackForOffline(track)}
+              title="Save for Offline"
+              aria-label="Save for Offline"
+              className="p-1.5 transition-colors sm:opacity-0 sm:group-hover:opacity-100 text-[var(--text-secondary)] hover:text-white"
+            >
+              <Download className="w-3.5 h-3.5" />
+            </button>
+          ))}
 
         {track.sourceType === 'youtube' && (
           <YouTubeOfflineButton track={track} />
