@@ -1,7 +1,7 @@
 import React from 'react';
 import {
-  Check,
   Disc3,
+  Heart,
   ListOrdered,
   Loader2,
   Maximize2,
@@ -84,13 +84,15 @@ export const BottomPlayerBar: React.FC = () => {
             type="button"
             onClick={() => void toggleLikeTrack(currentTrack.id)}
             aria-label={currentTrack.isLiked ? 'Remove from Liked Songs' : 'Add to Liked Songs'}
-            className={`ml-1 w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-transform hover:scale-105 ${
-              currentTrack.isLiked
-                ? 'bg-[var(--accent)] text-black'
-                : 'border-2 border-[var(--text-secondary)] text-transparent hover:border-white'
-            }`}
+            className="ml-1 p-1.5 flex items-center justify-center shrink-0 transition-transform hover:scale-105"
           >
-            <Check className="w-3 h-3 stroke-[3]" />
+            <Heart
+              className={`w-4 h-4 transition-colors ${
+                currentTrack.isLiked
+                  ? 'text-[var(--accent)] fill-current'
+                  : 'text-[var(--text-secondary)] hover:text-white'
+              }`}
+            />
           </button>
         )}
       </div>

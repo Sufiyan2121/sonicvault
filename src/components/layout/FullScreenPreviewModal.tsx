@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import {
   Activity,
-  Check,
   ChevronDown,
   Copy,
   Disc3,
+  Heart,
   ListOrdered,
   Loader2,
   Mic2,
@@ -188,18 +188,16 @@ export const FullScreenPreviewModal: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void toggleLikeTrack(currentTrack.id)}
-                  aria-label="Like track"
+                  aria-label={currentTrack.isLiked ? 'Remove from Liked Songs' : 'Save to Liked Songs'}
                   className="w-11 h-11 flex items-center justify-center shrink-0"
                 >
-                  <span
-                    className={`w-7 h-7 rounded-full flex items-center justify-center ${
+                  <Heart
+                    className={`w-6 h-6 transition-colors ${
                       currentTrack.isLiked
-                        ? 'bg-[var(--accent)] text-black'
-                        : 'border-2 border-white/75 text-transparent'
+                        ? 'text-[var(--accent)] fill-current'
+                        : 'text-white/75 hover:text-white'
                     }`}
-                  >
-                    <Check className="w-4 h-4 stroke-[3]" />
-                  </span>
+                  />
                 </button>
               </div>
             )}

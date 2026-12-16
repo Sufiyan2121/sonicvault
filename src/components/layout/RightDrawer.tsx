@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, Copy, Disc3, ListOrdered, Maximize2, Mic2, Sliders, X } from 'lucide-react';
+import { Copy, Disc3, Heart, ListOrdered, Maximize2, Mic2, Sliders, X } from 'lucide-react';
 import { playbackRouter } from '../../audio/PlaybackRouter';
 import { copyYouTubeTrackLink } from '../../services/youtubeService';
 import { useLibraryStore } from '../../stores/useLibraryStore';
@@ -151,13 +151,15 @@ export const RightDrawer: React.FC = () => {
                   type="button"
                   onClick={() => void toggleLikeTrack(currentTrack.id)}
                   aria-label={currentTrack.isLiked ? 'Saved in Liked Songs' : 'Save to Liked Songs'}
-                  className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-1 transition-transform hover:scale-105 ${
-                    currentTrack.isLiked
-                      ? 'bg-[var(--accent)] text-black'
-                      : 'border-2 border-[var(--text-secondary)] text-transparent hover:border-white'
-                  }`}
+                  className="p-1.5 flex items-center justify-center shrink-0 mt-0.5 transition-transform hover:scale-105"
                 >
-                  <Check className="w-4 h-4 stroke-[3]" />
+                  <Heart
+                    className={`w-5 h-5 transition-colors ${
+                      currentTrack.isLiked
+                        ? 'text-[var(--accent)] fill-current'
+                        : 'text-[var(--text-secondary)] hover:text-white'
+                    }`}
+                  />
                 </button>
               )}
             </div>

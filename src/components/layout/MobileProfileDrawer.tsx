@@ -7,6 +7,7 @@ import {
   Download,
   HardDriveDownload,
   Home,
+  RefreshCw,
   Search,
   Settings,
   Sliders,
@@ -27,7 +28,7 @@ export const MobileProfileDrawer: React.FC = () => {
     openFullScreenTab,
     setYoutubeModalOpen,
   } = useUiStore();
-  const { installPrompt, isStandalone, promptInstall } = usePwaStore();
+  const { installPrompt, isStandalone, checkingUpdate, promptInstall, refreshToLatest } = usePwaStore();
 
   useEffect(() => {
     if (!mobileDrawerOpen) return;
@@ -206,6 +207,15 @@ export const MobileProfileDrawer: React.FC = () => {
               <span>{installPrompt ? 'Install SonicVault App' : 'How to Install PWA'}</span>
             </button>
           )}
+          <button
+            type="button"
+            disabled={checkingUpdate}
+            onClick={() => void refreshToLatest()}
+            className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-full bg-white/10 hover:bg-white/15 text-white text-xs font-semibold disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
+            <span>{checkingUpdate ? 'Fetching Latest...' : 'Refresh & Fetch Latest Version'}</span>
+          </button>
           <div className="text-[11px] text-[var(--text-secondary)]">
             SonicVault v0.1 • 100% Free &amp; Unrestricted
           </div>

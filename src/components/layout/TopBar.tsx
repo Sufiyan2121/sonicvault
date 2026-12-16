@@ -6,10 +6,12 @@ import {
   Compass,
   HardDriveDownload,
   Home,
+  RefreshCw,
   Search,
   Settings,
   X,
 } from 'lucide-react';
+import { usePwaStore } from '../../stores/usePwaStore';
 import { useUiStore } from '../../stores/useUiStore';
 import { SonicVaultLogo } from '../common/SonicVaultLogo';
 
@@ -27,6 +29,9 @@ export const TopBar: React.FC = () => {
 
   const canGoBack = historyIndex > 0;
   const canGoForward = historyIndex < history.length - 1;
+  const checkingUpdate = usePwaStore((s) => s.checkingUpdate);
+  const updateAvailable = usePwaStore((s) => s.updateAvailable);
+  const refreshToLatest = usePwaStore((s) => s.refreshToLatest);
 
   return (
     <header className="hidden lg:flex items-center justify-between gap-3 h-16 px-4 bg-[var(--bg-canvas)] shrink-0 z-30">
@@ -130,6 +135,24 @@ export const TopBar: React.FC = () => {
         >
           <HardDriveDownload className="w-3.5 h-3.5" />
           <span>Offline Vault</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={checkingUpdate}
+          onClick={() => void refreshToLatest()}
+          aria-label="Refresh app to latest version"
+          title="Refresh & fetch latest app version"
+          className={`relative w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
+            updateAvailable
+              ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+              : 'bg-[#1f1f1f] text-[var(--text-secondary)] hover:text-white hover:bg-[#2a2a2a]'
+          }`}
+        >
+          <RefreshCw className={`w-4 h-4 ${checkingUpdate ? 'animate-spin' : ''}`} />
+          {updateAvailable && (
+            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[var(--accent)]" />
+          )}
         </button>
 
         <button

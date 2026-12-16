@@ -1,11 +1,11 @@
 import React, { useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
-  Check,
   Clock,
   Copy,
   Disc3,
   Download,
+  Heart,
   Link2,
   ListPlus,
   Loader2,
@@ -267,21 +267,13 @@ const TrackRow: React.FC<TrackRowProps> = ({
           type="button"
           onClick={onToggleLike}
           aria-label={track.isLiked ? 'Remove from Liked Songs' : 'Save to Liked Songs'}
-          className={`w-7 h-7 sm:w-5 sm:h-5 rounded-full flex items-center justify-center transition-opacity ${
+          className={`p-1.5 flex items-center justify-center transition-all ${
             track.isLiked
-              ? 'text-black'
-              : 'text-transparent sm:opacity-0 sm:group-hover:opacity-100'
+              ? 'text-[var(--accent)] opacity-100'
+              : 'text-[var(--text-secondary)] hover:text-white sm:opacity-0 sm:group-hover:opacity-100'
           }`}
         >
-          <span
-            className={`w-4 h-4 rounded-full flex items-center justify-center ${
-              track.isLiked
-                ? 'bg-[var(--accent)] text-black'
-                : 'border border-[var(--text-secondary)] text-transparent hover:border-white'
-            }`}
-          >
-            <Check className="w-2.5 h-2.5 stroke-[3]" />
-          </span>
+          <Heart className={`w-4 h-4 ${track.isLiked ? 'fill-current' : ''}`} />
         </button>
 
         <button

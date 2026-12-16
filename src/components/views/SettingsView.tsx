@@ -39,7 +39,15 @@ export const SettingsView: React.FC = () => {
     runOrphanCleanup,
   } = useSettingsStore();
   const { crossfadeSec, setCrossfadeSec } = useAudioFxStore();
-  const { installPrompt, isStandalone, updateAvailable, promptInstall, applyUpdate } = usePwaStore();
+  const {
+    installPrompt,
+    isStandalone,
+    updateAvailable,
+    checkingUpdate,
+    promptInstall,
+    applyUpdate,
+    refreshToLatest,
+  } = usePwaStore();
 
   const [maintenanceNote, setMaintenanceNote] = useState<string | null>(null);
   const [ytKeyDraft, setYtKeyDraft] = useState(settings.youtubeApiKey);
@@ -492,7 +500,7 @@ export const SettingsView: React.FC = () => {
               <span>{installPrompt ? 'Install App Now' : 'Show Install Instructions'}</span>
             </button>
           )}
-          {updateAvailable && (
+          {updateAvailable ? (
             <button
               type="button"
               onClick={() => void applyUpdate()}
@@ -500,6 +508,16 @@ export const SettingsView: React.FC = () => {
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Update PWA Now</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={checkingUpdate}
+              onClick={() => void refreshToLatest()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#242424] hover:bg-[#333] text-white text-xs font-semibold disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
+              <span>{checkingUpdate ? 'Refreshing...' : 'Refresh & Fetch Latest Version'}</span>
             </button>
           )}
         </div>

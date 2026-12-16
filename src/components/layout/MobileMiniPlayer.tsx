@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { Check, Disc3, Loader2, Pause, Play, Sliders } from 'lucide-react';
+import { Disc3, Heart, Loader2, Pause, Play, Sliders } from 'lucide-react';
 import { playbackRouter } from '../../audio/PlaybackRouter';
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { usePlaybackTimeStore } from '../../stores/usePlaybackTimeStore';
@@ -87,18 +87,16 @@ export const MobileMiniPlayer: React.FC = () => {
             <button
               type="button"
               onClick={() => void toggleLikeTrack(currentTrack.id)}
-              aria-label="Like track"
+              aria-label={currentTrack.isLiked ? 'Remove from Liked Songs' : 'Add to Liked Songs'}
               className="w-11 h-11 flex items-center justify-center"
             >
-              <span
-                className={`w-5 h-5 rounded-full flex items-center justify-center ${
+              <Heart
+                className={`w-5 h-5 transition-colors ${
                   currentTrack.isLiked
-                    ? 'bg-[var(--accent)] text-black'
-                    : 'border-2 border-white/70 text-transparent'
+                    ? 'text-[var(--accent)] fill-current'
+                    : 'text-white/75 hover:text-white'
                 }`}
-              >
-                <Check className="w-3 h-3 stroke-[3]" />
-              </span>
+              />
             </button>
           )}
 
