@@ -34,6 +34,7 @@ export function hydrateApp(): Promise<void> {
     // Sync UI shell preferences with persisted settings
     useUiStore.getState().syncFromSettings({
       themeAccent: resolvedSettings.themeAccent,
+      amoledBlack: resolvedSettings.amoledBlack,
       sidebarWidth: resolvedSettings.sidebarWidthPx,
       rightDrawerOpen: resolvedSettings.rightDrawerOpen,
       activeRightTab: resolvedSettings.activeRightTab,

@@ -4,6 +4,7 @@ import type { RightDrawerTab, ThemeAccent } from './shell';
 export interface AppSettings {
   key: 'user_preferences';
   themeAccent: ThemeAccent;
+  amoledBlack?: boolean;
   compactDensity: boolean;
   showSourceBadges: boolean;
   crossfadeSec: number;

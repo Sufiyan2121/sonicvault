@@ -1,4 +1,6 @@
 import React from 'react';
+import { useLibraryStore } from '../../stores/useLibraryStore';
+import { usePlayerStore } from '../../stores/usePlayerStore';
 import { usePwaStore } from '../../stores/usePwaStore';
 import { useUiStore } from '../../stores/useUiStore';
 import { Sidebar } from './Sidebar';
@@ -9,6 +11,7 @@ import { MobileMiniPlayer } from './MobileMiniPlayer';
 import { MobileNav } from './MobileNav';
 import { MobileProfileDrawer } from './MobileProfileDrawer';
 import { FullScreenPreviewModal } from './FullScreenPreviewModal';
+import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
 import { ToastContainer } from './ToastContainer';
 import { AddYoutubeModal } from '../library/AddYoutubeModal';
 import { DropzoneOverlay } from '../library/DropzoneOverlay';
@@ -28,6 +31,11 @@ export const AppShell: React.FC = () => {
   const setYoutubeModalOpen = useUiStore((s) => s.setYoutubeModalOpen);
   const updateAvailable = usePwaStore((s) => s.updateAvailable);
   const applyUpdate = usePwaStore((s) => s.applyUpdate);
+  const currentTrackId = usePlayerStore((s) => s.currentTrackId);
+  const status = usePlayerStore((s) => s.status);
+  const currentTrack = useLibraryStore((s) =>
+    currentTrackId ? s.tracksById[currentTrackId] : undefined
+  );
 
   const renderView = () => {
     switch (activeView) {
@@ -52,6 +60,19 @@ export const AppShell: React.FC = () => {
 
   return (
     <div className="h-[100dvh] w-screen flex flex-col overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <a
+        href="#sv-main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-3 focus:py-1.5 focus:rounded-full focus:bg-[var(--accent)] focus:text-black focus:text-xs focus:font-bold"
+      >
+        Skip to main content
+      </a>
+
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {currentTrack && status === 'playing'
+          ? `Now playing ${currentTrack.title} by ${currentTrack.artist}`
+          : ''}
+      </div>
+
       {/* Spotify Desktop Global Top Bar (Hidden on Mobile; mobile uses native per-screen headers) */}
       <TopBar />
 
@@ -75,6 +96,7 @@ export const AppShell: React.FC = () => {
         <Sidebar />
 
         <main
+          id="sv-main-content"
           aria-label="Main view"
           className="flex-1 min-w-0 min-h-0 overflow-y-auto bg-[var(--bg-surface)] lg:rounded-lg"
         >
@@ -94,8 +116,9 @@ export const AppShell: React.FC = () => {
       {/* Mobile Profile Slide-Over Drawer */}
       <MobileProfileDrawer />
 
-      {/* Full-Screen Immersive Sheet */}
+      {/* Full-Screen Immersive Sheet & Shortcuts Modal */}
       <FullScreenPreviewModal />
+      <KeyboardShortcutsModal />
 
       {/* Global Drag & Drop Audio Import Overlay */}
       <DropzoneOverlay />

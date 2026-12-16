@@ -70,3 +70,15 @@
   --track-bg: #4d4d4d;
   --track-fill: #ffffff;
 }
+
+/* Pure Black AMOLED Mode for OLED Phones */
+[data-amoled='true'] {
+  --bg-canvas: #000000;
+  --bg-surface: #000000;
+  --bg-card: #0a0a0a;
+  --bg-elevated: #141414;
+  --bg-hover: #1a1a1a;
+  --bg-highlight: #1f1f1f;
+  --bg-floating: #161616;
+  --bg-player: #000000;
+}

@@ -637,6 +637,7 @@ class PlaybackRouterController {
     });
 
     if (!step.trackId) {
+      await this.flushListeningSession();
       this.pause();
       this.seekTo(0);
       return;
@@ -654,6 +655,12 @@ class PlaybackRouterController {
     void player.persistSession();
 
     if (step.trackId === player.currentTrackId && !manualSkip) {
+      await this.flushListeningSession();
+      this.sessionTrackId = step.trackId;
+      this.sessionStartMs = Date.now();
+      this.sessionAccumulatedSec = 0;
+      this.lastTickWallMs = Date.now();
+      this.sessionCountedPlay = false;
       this.replay();
       return;
     }

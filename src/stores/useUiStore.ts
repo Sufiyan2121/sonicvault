@@ -31,6 +31,8 @@ interface UiState {
   youtubeModalOpen: boolean;
 
   themeAccent: ThemeAccent;
+  amoledBlack: boolean;
+  shortcutsModalOpen: boolean;
 
   // Phase 1 shell preview playback state (replaced by real PlaybackRouter in Phase 4)
   previewPlaying: boolean;
@@ -59,6 +61,8 @@ interface UiState {
   setMobileDrawerOpen: (open: boolean) => void;
   setYoutubeModalOpen: (open: boolean) => void;
   setThemeAccent: (accent: ThemeAccent) => void;
+  setAmoledBlack: (enabled: boolean) => void;
+  setShortcutsModalOpen: (open: boolean) => void;
   togglePreviewPlaying: () => void;
   togglePreviewLiked: () => void;
   togglePreviewShuffle: () => void;
@@ -68,6 +72,7 @@ interface UiState {
   setPreviewProgressPct: (pct: number) => void;
   syncFromSettings: (prefs: {
     themeAccent: ThemeAccent;
+    amoledBlack?: boolean;
     sidebarWidth: number;
     rightDrawerOpen: boolean;
     activeRightTab: RightDrawerTab;
@@ -148,6 +153,8 @@ export const useUiStore = create<UiState>((set, get) => ({
   youtubeModalOpen: false,
 
   themeAccent: 'spotify-green',
+  amoledBlack: false,
+  shortcutsModalOpen: false,
 
   previewPlaying: false,
   previewLiked: true,
@@ -233,6 +240,14 @@ export const useUiStore = create<UiState>((set, get) => ({
     void repos.settings.patch({ themeAccent: accent });
   },
 
+  setAmoledBlack: (enabled) => {
+    document.documentElement.setAttribute('data-amoled', enabled ? 'true' : 'false');
+    set({ amoledBlack: enabled });
+    void repos.settings.patch({ amoledBlack: enabled });
+  },
+
+  setShortcutsModalOpen: (open) => set({ shortcutsModalOpen: open }),
+
   togglePreviewPlaying: () => set((s) => ({ previewPlaying: !s.previewPlaying })),
   togglePreviewLiked: () => set((s) => ({ previewLiked: !s.previewLiked })),
   togglePreviewShuffle: () => set((s) => ({ previewShuffle: !s.previewShuffle })),
@@ -245,8 +260,10 @@ export const useUiStore = create<UiState>((set, get) => ({
   setPreviewProgressPct: (pct) => set({ previewProgressPct: Math.max(0, Math.min(100, pct)) }),
   syncFromSettings: (prefs) => {
     document.documentElement.setAttribute('data-theme', prefs.themeAccent);
+    document.documentElement.setAttribute('data-amoled', prefs.amoledBlack ? 'true' : 'false');
     set({
       themeAccent: prefs.themeAccent,
+      amoledBlack: Boolean(prefs.amoledBlack),
       sidebarWidth: Math.max(240, Math.min(360, prefs.sidebarWidth)),
       rightDrawerOpen: prefs.rightDrawerOpen,
       activeRightTab: prefs.activeRightTab,

@@ -4,6 +4,7 @@ import {
   type ImportProgress,
   type ImportSummary,
 } from '../services/importService';
+import { useToastStore } from './useToastStore';
 
 interface ImportState {
   progress: ImportProgress | null;
@@ -21,6 +22,11 @@ export const useImportStore = create<ImportState>((set) => ({
       set({ progress: p.active ? p : null });
     });
     set({ progress: null, lastSummary: summary });
+    if (summary.relinked > 0) {
+      useToastStore
+        .getState()
+        .pushToast(`Relinked ${summary.relinked} restored track(s) to Offline Vault`, 'success');
+    }
     return summary;
   },
 

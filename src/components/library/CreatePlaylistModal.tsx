@@ -79,10 +79,14 @@ export const CreatePlaylistModal: React.FC<CreatePlaylistModalProps> = ({
 
         <div className="space-y-3">
           <div>
-            <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1">
+            <label
+              htmlFor="sv-playlist-name"
+              className="block text-xs font-semibold text-[var(--text-secondary)] mb-1"
+            >
               Playlist Name
             </label>
             <input
+              id="sv-playlist-name"
               type="text"
               required
               autoFocus

@@ -73,6 +73,7 @@ export const BUILT_IN_EQ_PRESETS: EqPreset[] = [
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   key: 'user_preferences',
   themeAccent: 'spotify-green',
+  amoledBlack: false,
   compactDensity: false,
   showSourceBadges: true,
   crossfadeSec: 0,

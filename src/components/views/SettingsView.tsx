@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -7,15 +7,22 @@ import {
   Eye,
   EyeOff,
   HardDrive,
+  Keyboard,
   Palette,
   RefreshCw,
   Server,
   ShieldCheck,
   Smartphone,
   Trash2,
+  Upload,
   Youtube,
 } from 'lucide-react';
 import { formatBytes } from '../../db/storageQuota';
+import {
+  exportSonicVaultBackup,
+  importSonicVaultBackup,
+  triggerBackupDownload,
+} from '../../services/backupService';
 import { DEFAULT_RAPIDAPI_HOST } from '../../services/converterService';
 import { testYouTubeApiKey } from '../../services/youtubeService';
 import { useAudioFxStore } from '../../stores/useAudioFxStore';
@@ -28,7 +35,13 @@ import { THEME_PRESETS } from '../../types/shell';
 import { MobileHeader } from '../layout/MobileHeader';
 
 export const SettingsView: React.FC = () => {
-  const { themeAccent, setThemeAccent } = useUiStore();
+  const {
+    themeAccent,
+    setThemeAccent,
+    amoledBlack,
+    setAmoledBlack,
+    setShortcutsModalOpen,
+  } = useUiStore();
   const {
     settings,
     quota,
@@ -58,6 +71,10 @@ export const SettingsView: React.FC = () => {
   const [rapidKeyDraft, setRapidKeyDraft] = useState(settings.rapidApiKey ?? '');
   const [showRapidKey, setShowRapidKey] = useState(false);
   const [converterNote, setConverterNote] = useState<string | null>(null);
+  const [includeKeysInBackup, setIncludeKeysInBackup] = useState(false);
+  const [restoreMode, setRestoreMode] = useState<'merge' | 'replace'>('merge');
+  const [backupNote, setBackupNote] = useState<string | null>(null);
+  const backupFileInputRef = useRef<HTMLInputElement>(null);
 
   const converterHealth = useConverterStore((s) => s.health);
   const checkingConverter = useConverterStore((s) => s.checkingHealth);
@@ -134,6 +151,33 @@ export const SettingsView: React.FC = () => {
     );
   };
 
+  const handleExportBackup = async () => {
+    const backup = await exportSonicVaultBackup({ includeApiKeys: includeKeysInBackup });
+    const filename = triggerBackupDownload(backup);
+    setBackupNote(
+      `Exported ${backup.playlists.length} playlists, ${backup.tracks.length} tracks, and ${backup.listeningHistory.length} stats entries to ${filename}.`
+    );
+  };
+
+  const handleImportBackup = async (file: File) => {
+    try {
+      const text = await file.text();
+      const summary = await importSonicVaultBackup(text, restoreMode);
+      const relinkMsg =
+        summary.tracksAwaitingRelink > 0
+          ? ` Re-import your local music folder in Vault to relink ${summary.tracksAwaitingRelink} offline audio file(s).`
+          : '';
+      setBackupNote(
+        `Restored (${summary.mode}): ${summary.playlistsRestored} playlists, ${summary.tracksRestored} tracks, ${summary.historyEventsRestored} stats events.${relinkMsg}`
+      );
+      useToastStore.getState().pushToast('Backup restored successfully', 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to import backup JSON';
+      setBackupNote(msg);
+      useToastStore.getState().pushToast(msg, 'error');
+    }
+  };
+
   return (
     <div className="space-y-6 max-w-3xl">
       <MobileHeader title="Settings" />
@@ -173,6 +217,31 @@ export const SettingsView: React.FC = () => {
               </button>
             );
           })}
+        </div>
+
+        <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-4">
+          <div>
+            <div className="text-sm font-semibold text-white">AMOLED Pure Black Mode</div>
+            <div className="text-xs text-[var(--text-secondary)]">
+              Uses #000000 surfaces for OLED phones &amp; maximum battery savings
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={amoledBlack}
+            aria-label="Toggle AMOLED Pure Black mode"
+            onClick={() => setAmoledBlack(!amoledBlack)}
+            className={`w-11 h-6 rounded-full transition-colors p-0.5 shrink-0 ${
+              amoledBlack ? 'bg-[var(--accent)]' : 'bg-[#4d4d4d]'
+            }`}
+          >
+            <span
+              className={`block w-5 h-5 rounded-full bg-white transition-transform ${
+                amoledBlack ? 'translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </button>
         </div>
       </section>
 
@@ -523,14 +592,86 @@ export const SettingsView: React.FC = () => {
         </div>
       </section>
 
-      <section className="p-5 rounded-lg bg-[var(--bg-card)] flex items-start gap-3">
-        <ShieldCheck className="w-5 h-5 text-[var(--accent)] shrink-0 mt-0.5" />
-        <div>
-          <h2 className="text-sm font-bold text-white">100% Free &amp; Local-First</h2>
-          <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
-            Portable JSON backup &amp; smart local folder relinking arrive in Phase 7.
-          </p>
+      {/* Portable JSON Backup & Smart Relinking */}
+      <section className="p-5 rounded-lg bg-[var(--bg-card)] space-y-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <ShieldCheck className="w-5 h-5 text-[var(--accent)] shrink-0 mt-0.5" />
+            <div>
+              <h2 className="text-sm font-bold text-white">
+                Portable JSON Backup &amp; Restore
+              </h2>
+              <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
+                Export playlists, likes, play counts, EQ presets, and settings as JSON (excluding binary MP3s; API keys masked by default). Re-importing your music folder later automatically relinks audio files by hash.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShortcutsModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#242424] hover:bg-[#333] text-xs font-semibold text-white shrink-0"
+          >
+            <Keyboard className="w-3.5 h-3.5 text-[var(--accent)]" />
+            <span>Shortcuts</span>
+          </button>
         </div>
+
+        <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer">
+          <input
+            type="checkbox"
+            checked={includeKeysInBackup}
+            onChange={(e) => setIncludeKeysInBackup(e.target.checked)}
+            className="accent-[var(--accent)]"
+          />
+          <span>Include saved API keys in exported backup</span>
+        </label>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => void handleExportBackup()}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-black text-xs font-bold"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Export JSON Backup</span>
+          </button>
+
+          <select
+            value={restoreMode}
+            onChange={(e) => setRestoreMode(e.target.value as 'merge' | 'replace')}
+            aria-label="Backup restore mode"
+            className="px-3 py-2 rounded-full bg-[#242424] text-xs font-semibold text-white outline-none cursor-pointer"
+          >
+            <option value="merge">Merge with Existing</option>
+            <option value="replace">Replace Library Metadata</option>
+          </select>
+
+          <button
+            type="button"
+            onClick={() => backupFileInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-black text-xs font-bold"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>Import Backup (.json)</span>
+          </button>
+
+          <input
+            ref={backupFileInputRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void handleImportBackup(f);
+              e.target.value = '';
+            }}
+          />
+        </div>
+
+        {backupNote && (
+          <div className="text-xs text-[var(--accent)] font-medium leading-relaxed">{backupNote}</div>
+        )}
       </section>
     </div>
   );

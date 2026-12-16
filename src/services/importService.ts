@@ -5,6 +5,7 @@ import { useLibraryStore } from '../stores/useLibraryStore';
 import { useSettingsStore } from '../stores/useSettingsStore';
 import type { ArtworkBlobRecord, AudioBlobRecord, Track } from '../types/music';
 import { isSupportedAudioFile } from '../utils/fileHash';
+import { normalizeSongText } from '../utils/trackMatching';
 import type { WorkerParseResponse } from '../workers/metadataWorker';
 import { parseSingleAudioFile, type ParsedAudioResult } from './parseAudioMetadata';
 
@@ -21,6 +22,7 @@ export interface ImportProgress {
 export interface ImportSummary {
   total: number;
   imported: number;
+  relinked: number;
   skippedDuplicates: number;
   failed: number;
   importedTrackIds: string[];
@@ -97,17 +99,41 @@ export async function importAudioFiles(
   const total = candidates.length;
 
   if (total === 0) {
-    return { total: 0, imported: 0, skippedDuplicates: 0, failed: 0, importedTrackIds: [] };
+    return {
+      total: 0,
+      imported: 0,
+      relinked: 0,
+      skippedDuplicates: 0,
+      failed: 0,
+      importedTrackIds: [],
+    };
   }
 
   const existingTracks = await repos.tracks.getAll();
+  const existingAudioKeys = new Set(await db.audio_blobs.toCollection().primaryKeys());
+
+  // Only skip hashes whose audio blob is actually stored offline
   const knownHashes = new Set<string>(
-    existingTracks.map((t) => t.contentHash).filter((h): h is string => Boolean(h))
+    existingTracks
+      .filter((t) => Boolean(t.contentHash) && t.isOfflineReady && existingAudioKeys.has(t.id))
+      .map((t) => t.contentHash!)
   );
+
+  // Restored local tracks from backup awaiting audio-blob relink
+  const relinkByHash = new Map<string, Track>();
+  const relinkByMeta = new Map<string, Track>();
+  for (const t of existingTracks) {
+    if (t.sourceType === 'local' && (!t.isOfflineReady || !existingAudioKeys.has(t.id))) {
+      if (t.contentHash) relinkByHash.set(t.contentHash, t);
+      const metaKey = `${normalizeSongText(t.title)}|${normalizeSongText(t.artist)}`;
+      if (metaKey !== '|') relinkByMeta.set(metaKey, t);
+    }
+  }
 
   const workerClient = createWorkerClient();
   let processed = 0;
   let imported = 0;
+  let relinked = 0;
   let skippedDuplicates = 0;
   let failed = 0;
   const importedTrackIds: string[] = [];
@@ -140,26 +166,38 @@ export async function importAudioFiles(
 
           knownHashes.add(parsed.contentHash);
           const now = Date.now();
-          const trackId = `local:${parsed.contentHash}`;
+          const parsedMetaKey = `${normalizeSongText(parsed.title)}|${normalizeSongText(parsed.artist)}`;
+          const relinkTarget =
+            relinkByHash.get(parsed.contentHash) ?? relinkByMeta.get(parsedMetaKey);
+
+          const trackId = relinkTarget?.id ?? `local:${parsed.contentHash}`;
+          if (relinkTarget) {
+            relinked++;
+            relinkByHash.delete(parsed.contentHash);
+            relinkByMeta.delete(parsedMetaKey);
+          } else {
+            imported++;
+          }
 
           tracksToWrite.push({
             id: trackId,
             sourceType: 'local',
             sourceId: parsed.contentHash,
-            title: parsed.title,
-            artist: parsed.artist,
-            album: parsed.album,
-            genre: parsed.genre,
-            year: parsed.year,
-            durationSec: parsed.durationSec,
-            dominantColor: parsed.artwork?.dominantColor,
-            bitrateKbps: parsed.bitrateKbps,
+            title: relinkTarget?.title || parsed.title,
+            artist: relinkTarget?.artist || parsed.artist,
+            album: relinkTarget?.album || parsed.album,
+            genre: relinkTarget?.genre || parsed.genre,
+            year: relinkTarget?.year ?? parsed.year,
+            durationSec: parsed.durationSec || relinkTarget?.durationSec || 0,
+            dominantColor: parsed.artwork?.dominantColor ?? relinkTarget?.dominantColor,
+            bitrateKbps: parsed.bitrateKbps ?? relinkTarget?.bitrateKbps,
             fileFormat: parsed.fileFormat,
             contentHash: parsed.contentHash,
             isOfflineReady: true,
-            isLiked: false,
-            playCount: 0,
-            dateAdded: now,
+            isLiked: relinkTarget?.isLiked ?? false,
+            playCount: relinkTarget?.playCount ?? 0,
+            dateAdded: relinkTarget?.dateAdded ?? now,
+            lastPlayedAt: relinkTarget?.lastPlayedAt,
           });
 
           audioToWrite.push({
@@ -180,7 +218,6 @@ export async function importAudioFiles(
           }
 
           importedTrackIds.push(trackId);
-          imported++;
         } catch {
           failed++;
         }
@@ -216,10 +253,10 @@ export async function importAudioFiles(
     workerClient.dispose();
   }
 
-  if (imported > 0) {
-    void requestPersistentStorage().then(() => useSettingsStore.getState().refreshQuota());
+  if (imported > 0 || relinked > 0) {
+    await requestPersistentStorage().then(() => useSettingsStore.getState().refreshQuota());
   } else {
-    void useSettingsStore.getState().refreshQuota();
+    await useSettingsStore.getState().refreshQuota();
   }
 
   onProgress?.({
@@ -235,6 +272,7 @@ export async function importAudioFiles(
   return {
     total,
     imported,
+    relinked,
     skippedDuplicates,
     failed,
     importedTrackIds,

@@ -16,6 +16,16 @@ export default defineConfig({
   worker: {
     format: 'es',
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          vendor: ['react', 'react-dom', 'zustand', 'dexie'],
+          ui: ['lucide-react', '@dnd-kit/core', '@dnd-kit/sortable', '@tanstack/react-virtual'],
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),
@@ -56,6 +66,37 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/api\//],
+        runtimeCaching: [
+          {
+            urlPattern: /^https:\/\/([^/]*audius\.co\/v1\/tracks\/.*\/stream|archive\.org\/download\/|[^/]*\.archive\.org\/|audio-ssl\.itunes\.apple\.com\/)/i,
+            handler: 'NetworkOnly',
+          },
+          {
+            urlPattern: /^https:\/\/(api\.audius\.co|[^/]*audius\.co\/v1\/tracks\/(trending|search)|itunes\.apple\.com|archive\.org\/(advancedsearch|metadata)|lrclib\.net\/api\/)/i,
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'sonicvault-api-cache',
+              networkTimeoutSeconds: 5,
+              expiration: {
+                maxEntries: 80,
+                maxAgeSeconds: 24 * 60 * 60,
+              },
+            },
+          },
+          {
+            urlPattern: /^https:\/\/(is\d-ssl\.mzstatic\.com|archive\.org\/services\/img|i\.ytimg\.com|fonts\.googleapis\.com|fonts\.gstatic\.com)/i,
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'sonicvault-media-assets',
+              expiration: {
+                maxEntries: 150,
+                maxAgeSeconds: 7 * 24 * 60 * 60,
+              },
+            },
+          },
+        ],
       },
     }),
   ],
