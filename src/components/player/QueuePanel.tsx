@@ -17,10 +17,11 @@ import { Disc3, GripVertical, ListPlus, Sparkles, Trash2, X } from 'lucide-react
 import { playbackRouter } from '../../audio/PlaybackRouter';
 import { useLibraryStore } from '../../stores/useLibraryStore';
 import { usePlayerStore } from '../../stores/usePlayerStore';
+import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useToastStore } from '../../stores/useToastStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { Track } from '../../types/music';
-import { useTrackArtworkUrl } from '../../utils/artworkCache';
+import { normalizeArtworkUrl, useTrackArtworkUrl } from '../../utils/artworkCache';
 
 interface SortableQueueRowProps {
   sortableId: string;
@@ -100,6 +101,8 @@ export const QueuePanel: React.FC = () => {
   const removeFromPriorityQueue = usePlayerStore((s) => s.removeFromPriorityQueue);
   const reorderPriorityQueue = usePlayerStore((s) => s.reorderPriorityQueue);
   const clearQueue = usePlayerStore((s) => s.clearQueue);
+  const autoVibeEnabled = useSettingsStore((s) => s.settings.smartShuffleEnabled);
+  const updateSettings = useSettingsStore((s) => s.updateSettings);
 
   const tracksById = useLibraryStore((s) => s.tracksById);
   const createPlaylist = useLibraryStore((s) => s.createPlaylist);
@@ -150,6 +153,21 @@ export const QueuePanel: React.FC = () => {
         >
           <ListPlus className="w-3.5 h-3.5 text-[var(--accent)]" />
           <span>Save Queue</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => void updateSettings({ smartShuffleEnabled: !autoVibeEnabled })}
+          title="Automatically queue same-vibe & similar artist songs next"
+          aria-pressed={autoVibeEnabled}
+          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${
+            autoVibeEnabled
+              ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+              : 'bg-[#242424] text-[var(--text-secondary)] hover:text-white'
+          }`}
+        >
+          <Sparkles className="w-3 h-3" />
+          <span>Auto Vibe</span>
         </button>
 
         <button
@@ -235,8 +253,16 @@ export const QueuePanel: React.FC = () => {
                   onClick={() => void playbackRouter.playQueueSelection(activeQueueIds, track.id)}
                   className="w-full flex items-center gap-2.5 p-1.5 rounded-md hover:bg-[#242424] text-left transition-colors"
                 >
-                  <div className="w-9 h-9 rounded bg-[#181818] flex items-center justify-center shrink-0">
-                    <Disc3 className="w-4 h-4 text-[var(--text-secondary)]" />
+                  <div className="w-9 h-9 rounded bg-[#181818] flex items-center justify-center shrink-0 overflow-hidden">
+                    {track.artworkUrl ? (
+                      <img
+                        src={normalizeArtworkUrl(track.artworkUrl)}
+                        alt=""
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <Disc3 className="w-4 h-4 text-[var(--text-secondary)]" />
+                    )}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 min-w-0">
@@ -258,7 +284,7 @@ export const QueuePanel: React.FC = () => {
           </div>
         ) : (
           <div className="p-4 rounded-lg bg-[#181818] text-xs text-[var(--text-secondary)]">
-            No upcoming tracks. Play from Vault or add tracks to queue.
+            No upcoming tracks. Play any song with Auto Vibe on or add tracks to queue.
           </div>
         )}
       </div>

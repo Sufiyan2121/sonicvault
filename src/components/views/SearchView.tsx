@@ -350,7 +350,7 @@ export const SearchView: React.FC = () => {
               {topTrack && (
                 <section className="grid grid-cols-1 lg:grid-cols-[340px_1fr] items-start gap-5">
                   <div
-                    onClick={() => void playbackRouter.playTracksList(combinedResults, topTrack.id)}
+                    onClick={() => void playbackRouter.playTracksList([topTrack], topTrack.id)}
                     className="group p-5 rounded-lg bg-[var(--bg-card)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer relative space-y-3"
                   >
                     <div className="flex items-center justify-between">
@@ -489,6 +489,7 @@ export const SearchView: React.FC = () => {
                     </div>
                     <VirtualizedTrackTable
                       tracks={combinedResults}
+                      onPlayTrack={(t) => void playbackRouter.playTracksList([t], t.id)}
                       onResolveFull={(t) => setResolveTrack(t)}
                     />
                   </div>

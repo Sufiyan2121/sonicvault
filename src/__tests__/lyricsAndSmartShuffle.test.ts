@@ -9,7 +9,11 @@ import {
   findActiveLyricIndex,
   parseLrcTimestamps,
 } from '../utils/lrcParser';
-import { interleaveSmartRecommendations } from '../utils/smartShuffle';
+import { usePlayerStore } from '../stores/usePlayerStore';
+import {
+  interleaveSmartRecommendations,
+  selectSameVibeCandidates,
+} from '../utils/smartShuffle';
 
 describe('Phase 6: LRC Parser, Synced Lyrics Cache & Smart Shuffle', () => {
   beforeEach(async () => {
@@ -102,5 +106,67 @@ describe('Phase 6: LRC Parser, Synced Lyrics Cache & Smart Shuffle', () => {
       'r2',
       'r3',
     ]);
+  });
+
+  it('picks same-artist / same-vibe recommendations while skipping duplicate titles & previews', () => {
+    const seed: Track = {
+      id: 'yt:ashke',
+      sourceType: 'youtube',
+      sourceId: 'ashke',
+      title: 'Ashke (Music Video) Karan Aujla',
+      artist: 'Karan Aujla',
+      album: 'Single',
+      genre: 'YouTube',
+      durationSec: 210,
+      isOfflineReady: false,
+      isLiked: false,
+      playCount: 0,
+      dateAdded: Date.now(),
+    };
+
+    const duplicateLyrics: Track = {
+      ...seed,
+      id: 'yt:ashke-lyrics',
+      sourceId: 'ashke-lyrics',
+      title: 'Ashke (Lyrics) - Karan Aujla',
+    };
+    const sameArtistYt: Track = {
+      ...seed,
+      id: 'yt:softly',
+      sourceId: 'softly',
+      title: 'Softly (Official Video)',
+      artist: 'Karan Aujla',
+    };
+    const unrelatedPreview: Track = {
+      ...seed,
+      id: 'itunes:1',
+      sourceType: 'itunes_preview',
+      sourceId: '1',
+      title: 'Other Song',
+      artist: 'Other Artist',
+    };
+    const unrelatedFull: Track = {
+      ...seed,
+      id: 'audius:9',
+      sourceType: 'audius',
+      sourceId: '9',
+      title: 'Chill Lo-Fi Beat',
+      artist: 'LoFi Producer',
+      genre: 'Lo-Fi',
+    };
+
+    const picks = selectSameVibeCandidates(
+      seed,
+      [duplicateLyrics, unrelatedPreview, unrelatedFull, sameArtistYt],
+      new Set(),
+      5
+    );
+
+    expect(picks.map((p) => p.id)).toEqual(['yt:softly', 'audius:9']);
+
+    usePlayerStore.getState().setQueueAndSelect([seed.id], seed.id);
+    usePlayerStore.getState().appendAutoRecommendations(picks.map((p) => p.id));
+    expect(usePlayerStore.getState().activeQueueIds).toEqual(['yt:ashke', 'yt:softly', 'audius:9']);
+    expect(usePlayerStore.getState().smartRecommendedIds).toEqual(['yt:softly', 'audius:9']);
   });
 });

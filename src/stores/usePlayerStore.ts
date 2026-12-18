@@ -40,6 +40,7 @@ interface PlayerState {
   clearQueue: () => void;
   toggleShuffle: (smart?: boolean) => void;
   applySmartRecommendations: (recIds: string[]) => void;
+  appendAutoRecommendations: (recIds: string[]) => void;
   cycleRepeat: () => void;
   setVolume: (volume: number) => void;
   toggleMuted: () => void;
@@ -185,6 +186,21 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       activeQueueIds: merged,
       smartRecommendedIds: recIds,
       currentIndex: currentTrackId ? Math.max(0, merged.indexOf(currentTrackId)) : -1,
+    });
+    void get().persistSession();
+  },
+
+  appendAutoRecommendations: (recIds) => {
+    if (recIds.length === 0) return;
+    const { activeQueueIds, originalQueueIds, smartRecommendedIds } = get();
+    const existing = new Set(activeQueueIds);
+    const additions = recIds.filter((id) => !existing.has(id));
+    if (additions.length === 0) return;
+
+    set({
+      activeQueueIds: [...activeQueueIds, ...additions],
+      originalQueueIds: [...originalQueueIds, ...additions],
+      smartRecommendedIds: Array.from(new Set([...smartRecommendedIds, ...additions])),
     });
     void get().persistSession();
   },

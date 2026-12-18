@@ -4,9 +4,11 @@ import { useAudioFxStore } from '../stores/useAudioFxStore';
 import { useLibraryStore } from '../stores/useLibraryStore';
 import { usePlaybackTimeStore } from '../stores/usePlaybackTimeStore';
 import { usePlayerStore } from '../stores/usePlayerStore';
+import { useSettingsStore } from '../stores/useSettingsStore';
 import { useToastStore } from '../stores/useToastStore';
 import type { RepeatMode } from '../types/audio';
 import type { Track } from '../types/music';
+import { fetchSameVibeRecommendations } from '../utils/smartShuffle';
 import { AudioContextManager } from './AudioContextManager';
 import { EngineA, type EngineATrackSource } from './EngineA';
 import { EngineB } from './EngineB';
@@ -147,6 +149,7 @@ class PlaybackRouterController {
   // Pre-resolved next EngineA source to avoid async IndexedDB gaps between songs on mobile
   private prefetchedNext: { trackId: string; source: EngineATrackSource } | null = null;
   private prefetchingTrackId: string | null = null;
+  private vibeFetchInFlightForTrackId: string | null = null;
 
   constructor() {
     this.engineA = new EngineA(this.dsp, {
@@ -433,6 +436,46 @@ class PlaybackRouterController {
     }
   }
 
+  private maybeFillSameVibeQueue(seedTrack: Track): Promise<Track[]> {
+    const enabled = useSettingsStore.getState().settings.smartShuffleEnabled;
+    if (!enabled) return Promise.resolve([]);
+
+    const player = usePlayerStore.getState();
+    if (player.repeatMode !== 'off') return Promise.resolve([]);
+
+    const hasUpcoming =
+      player.priorityQueueIds.length > 0 ||
+      (player.currentIndex >= 0 && player.currentIndex < player.activeQueueIds.length - 1);
+    if (hasUpcoming) return Promise.resolve([]);
+
+    if (this.vibeFetchInFlightForTrackId === seedTrack.id) {
+      return Promise.resolve([]);
+    }
+
+    this.vibeFetchInFlightForTrackId = seedTrack.id;
+    const excludeIds = new Set<string>([
+      seedTrack.id,
+      ...player.activeQueueIds,
+      ...player.priorityQueueIds,
+    ]);
+
+    return fetchSameVibeRecommendations(seedTrack, excludeIds, 5)
+      .then((recs) => {
+        if (recs.length === 0) return recs;
+        const latestPlayer = usePlayerStore.getState();
+        if (latestPlayer.currentTrackId !== seedTrack.id) return [];
+        latestPlayer.appendAutoRecommendations(recs.map((r) => r.id));
+        void this.prefetchNextTrackSource();
+        return recs;
+      })
+      .catch(() => [])
+      .finally(() => {
+        if (this.vibeFetchInFlightForTrackId === seedTrack.id) {
+          this.vibeFetchInFlightForTrackId = null;
+        }
+      });
+  }
+
   private async resolveEngineASource(track: Track): Promise<EngineATrackSource | null> {
     if (track.sourceType === 'local' || track.isOfflineReady) {
       const blobRecord = await repos.blobs.getAudio(track.id);
@@ -542,6 +585,7 @@ class PlaybackRouterController {
         usePlayerStore.getState().setStatus('playing');
         updateMediaSessionPlaybackState('playing');
         void this.prefetchNextTrackSource();
+        void this.maybeFillSameVibeQueue(track);
       } catch {
         usePlayerStore.getState().setStatus('error');
         useToastStore.getState().pushToast('Failed to load YouTube track', 'error');
@@ -587,6 +631,7 @@ class PlaybackRouterController {
       usePlayerStore.getState().setStatus('playing');
       updateMediaSessionPlaybackState('playing');
       void this.prefetchNextTrackSource();
+      void this.maybeFillSameVibeQueue(track);
     } catch {
       this.dsp.setActivePlayback(false);
       usePlayerStore.getState().setStatus('error');
@@ -712,8 +757,8 @@ class PlaybackRouterController {
   }
 
   async nextTrack(manualSkip = true): Promise<void> {
-    const player = usePlayerStore.getState();
-    const step = computeNextTrackStep({
+    let player = usePlayerStore.getState();
+    let step = computeNextTrackStep({
       priorityQueueIds: player.priorityQueueIds,
       activeQueueIds: player.activeQueueIds,
       currentIndex: player.currentIndex,
@@ -721,6 +766,22 @@ class PlaybackRouterController {
       repeatMode: player.repeatMode,
       manualSkip,
     });
+
+    if (!step.trackId && !manualSkip && player.currentTrackId) {
+      const currentTrack = useLibraryStore.getState().tracksById[player.currentTrackId];
+      if (currentTrack) {
+        await this.maybeFillSameVibeQueue(currentTrack);
+        player = usePlayerStore.getState();
+        step = computeNextTrackStep({
+          priorityQueueIds: player.priorityQueueIds,
+          activeQueueIds: player.activeQueueIds,
+          currentIndex: player.currentIndex,
+          currentTrackId: player.currentTrackId,
+          repeatMode: player.repeatMode,
+          manualSkip,
+        });
+      }
+    }
 
     if (!step.trackId) {
       await this.flushListeningSession();

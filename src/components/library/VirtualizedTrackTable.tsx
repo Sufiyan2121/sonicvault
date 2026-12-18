@@ -334,6 +334,7 @@ const TrackRow: React.FC<TrackRowProps> = ({
 interface VirtualizedTrackTableProps {
   tracks: Track[];
   selectable?: boolean;
+  onPlayTrack?: (track: Track) => void;
   onEditTrack?: (track: Track) => void;
   onDeleteTrack?: (track: Track) => void;
   onResolveFull?: (track: Track) => void;
@@ -343,6 +344,7 @@ interface VirtualizedTrackTableProps {
 export const VirtualizedTrackTable: React.FC<VirtualizedTrackTableProps> = ({
   tracks,
   selectable = false,
+  onPlayTrack,
   onEditTrack,
   onDeleteTrack,
   onResolveFull,
@@ -429,7 +431,11 @@ export const VirtualizedTrackTable: React.FC<VirtualizedTrackTableProps> = ({
                   isCurrent={currentTrackId === track.id}
                   isSelected={selectedTrackIds.includes(track.id)}
                   selectable={selectable}
-                  onPlay={() => void playbackRouter.playTracksList(tracks, track.id)}
+                  onPlay={() =>
+                    onPlayTrack
+                      ? onPlayTrack(track)
+                      : void playbackRouter.playTracksList(tracks, track.id)
+                  }
                   onQueue={() => void handleQueue(track)}
                   onToggleLike={() => void handleToggleLike(track)}
                   onOpenMenu={(x, y) =>

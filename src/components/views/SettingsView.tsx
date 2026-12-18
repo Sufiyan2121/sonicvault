@@ -478,6 +478,31 @@ export const SettingsView: React.FC = () => {
           className="w-full accent-[var(--accent)] cursor-pointer"
         />
 
+        <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-4">
+          <div>
+            <div className="text-sm font-semibold text-white">Auto-Queue Same Vibe</div>
+            <div className="text-xs text-[var(--text-secondary)]">
+              Automatically queues similar artist &amp; vibe recommendations when your song or playlist ends
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.smartShuffleEnabled}
+            aria-label="Toggle Auto-Queue Same Vibe"
+            onClick={() => void updateSettings({ smartShuffleEnabled: !settings.smartShuffleEnabled })}
+            className={`w-11 h-6 rounded-full transition-colors p-0.5 shrink-0 ${
+              settings.smartShuffleEnabled ? 'bg-[var(--accent)]' : 'bg-[#4d4d4d]'
+            }`}
+          >
+            <span
+              className={`block w-5 h-5 rounded-full bg-white transition-transform ${
+                settings.smartShuffleEnabled ? 'translate-x-5' : 'translate-x-0'
+              }`}
+            />
+          </button>
+        </div>
+
         <div className="pt-3 border-t border-white/10 flex items-center justify-between">
           <div>
             <div className="text-sm font-semibold text-white">Auto-Cache Synced Lyrics</div>

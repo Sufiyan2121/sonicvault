@@ -88,7 +88,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   syncApiKeys: false,
   activeEqPresetId: 'eq-flat',
   eqBypassed: false,
-  smartShuffleEnabled: false,
+  smartShuffleEnabled: true,
   autoCacheLyrics: true,
   visualizerStyle: 'bars',
   sidebarWidthPx: 280,
