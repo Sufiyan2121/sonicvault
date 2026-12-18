@@ -72,10 +72,9 @@ export const usePwaStore = create<PwaState>((set, get) => ({
 
     set({ checkingUpdate: true });
     try {
-      const fn = get().updateFn;
-      if (fn) {
-        await fn(true);
-        return;
+      if ('caches' in window) {
+        const keys = await window.caches.keys();
+        await Promise.all(keys.map((key) => window.caches.delete(key)));
       }
 
       if ('serviceWorker' in navigator) {
@@ -92,11 +91,7 @@ export const usePwaStore = create<PwaState>((set, get) => ({
         );
       }
 
-      if ('caches' in window) {
-        const keys = await window.caches.keys();
-        await Promise.all(keys.map((key) => window.caches.delete(key)));
-      }
-
+      await fetch(window.location.pathname || '/', { cache: 'no-store' }).catch(() => undefined);
       window.location.reload();
     } finally {
       set({ checkingUpdate: false });
