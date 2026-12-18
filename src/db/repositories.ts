@@ -6,6 +6,7 @@ import type {
   ListeningEvent,
   LyricsCacheEntry,
   Playlist,
+  SyncTombstone,
   Track,
 } from '../types/music';
 import type { AppSettings, PlaybackSession } from '../types/settings';
@@ -113,6 +114,14 @@ export function createRepositories(database: SonicVaultDB = db) {
       clearExpired: (now = Date.now()) =>
         database.chart_cache.where('expiresAt').belowOrEqual(now).delete(),
       clearAll: () => database.chart_cache.clear(),
+    },
+
+    tombstones: {
+      getAll: () => database.sync_tombstones.toArray(),
+      put: (tombstone: SyncTombstone) => database.sync_tombstones.put(tombstone),
+      remove: (key: string) => database.sync_tombstones.delete(key),
+      bulkRemove: (keys: string[]) => database.sync_tombstones.bulkDelete(keys),
+      clear: () => database.sync_tombstones.clear(),
     },
   };
 }

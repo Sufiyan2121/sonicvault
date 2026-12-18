@@ -3,6 +3,7 @@ import {
   BarChart3,
   ChevronLeft,
   ChevronRight,
+  Cloud,
   Compass,
   HardDriveDownload,
   Home,
@@ -11,6 +12,7 @@ import {
   Settings,
   X,
 } from 'lucide-react';
+import { useAuthStore } from '../../stores/useAuthStore';
 import { usePwaStore } from '../../stores/usePwaStore';
 import { useUiStore } from '../../stores/useUiStore';
 import { SonicVaultLogo } from '../common/SonicVaultLogo';
@@ -26,6 +28,9 @@ export const TopBar: React.FC = () => {
     navigate,
     setSearchQuery,
   } = useUiStore();
+  const authUser = useAuthStore((s) => s.user);
+  const authSyncing = useAuthStore((s) => s.syncing);
+  const setAuthModalOpen = useAuthStore((s) => s.setAuthModalOpen);
 
   const canGoBack = historyIndex > 0;
   const canGoForward = historyIndex < history.length - 1;
@@ -152,6 +157,30 @@ export const TopBar: React.FC = () => {
           <RefreshCw className={`w-4 h-4 ${checkingUpdate ? 'animate-spin' : ''}`} />
           {updateAvailable && (
             <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[var(--accent)]" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setAuthModalOpen(true)}
+          aria-label={authUser ? `Cloud account: ${authUser.email}` : 'Sign in for cloud sync'}
+          title={
+            authUser
+              ? `Synced as ${authUser.email} — Open Cloud Account`
+              : 'Sign in to sync library & playlists across devices'
+          }
+          className={`relative inline-flex items-center gap-1.5 h-9 px-3 rounded-full text-xs font-semibold transition-colors ${
+            authUser
+              ? 'bg-[var(--accent-soft)] text-[var(--accent)] hover:brightness-110'
+              : 'bg-[#1f1f1f] text-[var(--text-secondary)] hover:text-white hover:bg-[#2a2a2a]'
+          }`}
+        >
+          <Cloud className={`w-4 h-4 ${authSyncing ? 'animate-pulse' : ''}`} />
+          <span className="hidden lg:inline max-w-[120px] truncate">
+            {authUser ? authUser.email?.split('@')[0] || 'Synced' : 'Sign In'}
+          </span>
+          {authUser && (
+            <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
           )}
         </button>
 

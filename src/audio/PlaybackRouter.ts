@@ -1,4 +1,5 @@
 import { repos } from '../db/repositories';
+import { notifyLocalDataChanged } from '../services/syncEvents';
 import { useAudioFxStore } from '../stores/useAudioFxStore';
 import { useLibraryStore } from '../stores/useLibraryStore';
 import { usePlaybackTimeStore } from '../stores/usePlaybackTimeStore';
@@ -358,6 +359,7 @@ class PlaybackRouterController {
       completed: this.sessionCountedPlay,
       sourceType,
     });
+    notifyLocalDataChanged();
 
     this.sessionTrackId = null;
     this.sessionAccumulatedSec = 0;

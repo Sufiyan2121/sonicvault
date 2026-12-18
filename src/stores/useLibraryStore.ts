@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { repos } from '../db/repositories';
+import { notifyLocalDataChanged } from '../services/syncEvents';
 import type { Playlist, Track } from '../types/music';
 
 interface LibraryState {
@@ -50,6 +51,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   upsertTracks: async (tracks) => {
     if (tracks.length === 0) return;
     await repos.tracks.bulkUpsert(tracks);
+    await repos.tombstones.bulkRemove(tracks.map((t) => `track:${t.id}`));
     set((state) => {
       const nextMap = { ...state.tracksById };
       const existingOrder = new Set(state.trackOrder);
@@ -65,10 +67,17 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
         trackOrder: [...additions, ...state.trackOrder],
       };
     });
+    notifyLocalDataChanged();
   },
 
   deleteTrack: async (trackId) => {
     await repos.tracks.remove(trackId);
+    await repos.tombstones.put({
+      key: `track:${trackId}`,
+      entityType: 'track',
+      entityId: trackId,
+      deletedAt: Date.now(),
+    });
     set((state) => {
       const nextMap = { ...state.tracksById };
       delete nextMap[trackId];
@@ -83,6 +92,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
         ),
       };
     });
+    notifyLocalDataChanged();
   },
 
   toggleLikeTrack: async (trackId) => {
@@ -96,6 +106,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
         [trackId]: { ...target, isLiked: nextLiked },
       },
     }));
+    notifyLocalDataChanged();
   },
 
   createPlaylist: async (name, description = '', initialTrackIds = []) => {
@@ -113,7 +124,9 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
       updatedAt: now,
     };
     await repos.playlists.put(playlist);
+    await repos.tombstones.remove(`playlist:${playlist.id}`);
     set((state) => ({ playlists: [...state.playlists, playlist] }));
+    notifyLocalDataChanged();
     return playlist;
   },
 
@@ -129,15 +142,23 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
         p.id === playlistId ? { ...p, name: cleanName, description: cleanDesc, updatedAt } : p
       ),
     }));
+    notifyLocalDataChanged();
   },
 
   deletePlaylist: async (playlistId) => {
     const pl = get().playlists.find((p) => p.id === playlistId);
     if (!pl || pl.isSmart) return;
     await repos.playlists.remove(playlistId);
+    await repos.tombstones.put({
+      key: `playlist:${playlistId}`,
+      entityType: 'playlist',
+      entityId: playlistId,
+      deletedAt: Date.now(),
+    });
     set((state) => ({
       playlists: state.playlists.filter((p) => p.id !== playlistId),
     }));
+    notifyLocalDataChanged();
   },
 
   togglePinPlaylist: async (playlistId) => {
@@ -150,6 +171,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
         .map((p) => (p.id === playlistId ? { ...p, isPinned: nextPinned } : p))
         .sort((a, b) => (a.isPinned === b.isPinned ? 0 : a.isPinned ? -1 : 1)),
     }));
+    notifyLocalDataChanged();
   },
 
   addTrackToPlaylist: async (playlistId, trackId) => {
@@ -163,6 +185,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
         p.id === playlistId ? { ...p, trackIds: nextIds, updatedAt } : p
       ),
     }));
+    notifyLocalDataChanged();
   },
 
   removeTrackFromPlaylist: async (playlistId, index) => {
@@ -176,6 +199,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
         p.id === playlistId ? { ...p, trackIds: nextIds, updatedAt } : p
       ),
     }));
+    notifyLocalDataChanged();
   },
 
   reorderPlaylistTracks: async (playlistId, fromIndex, toIndex) => {
@@ -192,6 +216,7 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
         p.id === playlistId ? { ...p, trackIds: nextIds, updatedAt } : p
       ),
     }));
+    notifyLocalDataChanged();
   },
 
   toggleTrackSelection: (trackId) =>

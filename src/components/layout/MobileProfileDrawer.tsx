@@ -3,6 +3,7 @@ import {
   Activity,
   BarChart3,
   CheckCircle2,
+  Cloud,
   Compass,
   Download,
   HardDriveDownload,
@@ -14,6 +15,7 @@ import {
   X,
   Youtube,
 } from 'lucide-react';
+import { useAuthStore } from '../../stores/useAuthStore';
 import { usePwaStore } from '../../stores/usePwaStore';
 import { useToastStore } from '../../stores/useToastStore';
 import { useUiStore } from '../../stores/useUiStore';
@@ -29,6 +31,9 @@ export const MobileProfileDrawer: React.FC = () => {
     setYoutubeModalOpen,
   } = useUiStore();
   const { installPrompt, isStandalone, checkingUpdate, promptInstall, refreshToLatest } = usePwaStore();
+  const authUser = useAuthStore((s) => s.user);
+  const authSyncing = useAuthStore((s) => s.syncing);
+  const setAuthModalOpen = useAuthStore((s) => s.setAuthModalOpen);
 
   useEffect(() => {
     if (!mobileDrawerOpen) return;
@@ -178,6 +183,27 @@ export const MobileProfileDrawer: React.FC = () => {
             >
               <Activity className="w-5 h-5 text-white" />
               <span>Visualizer &amp; Lyrics Stage</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMobileDrawerOpen(false);
+                setAuthModalOpen(true);
+              }}
+              className="w-full flex items-center gap-3.5 px-2 py-2.5 rounded-lg text-sm font-semibold text-white hover:bg-white/10"
+            >
+              <Cloud className={`w-5 h-5 ${authUser ? 'text-[var(--accent)]' : 'text-white'}`} />
+              <div className="min-w-0 text-left">
+                <div className="truncate">
+                  {authUser ? 'Cloud Account & Sync' : 'Sign In / Cloud Sync'}
+                </div>
+                {authUser && (
+                  <div className="text-[11px] font-normal text-[var(--text-secondary)] truncate">
+                    {authSyncing ? 'Syncing...' : authUser.email}
+                  </div>
+                )}
+              </div>
             </button>
 
             <button

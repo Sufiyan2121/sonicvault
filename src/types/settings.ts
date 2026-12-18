@@ -14,6 +14,9 @@ export interface AppSettings {
   converterApiUrl?: string;
   rapidApiKey?: string;
   rapidApiHost?: string;
+  supabaseUrl?: string;
+  supabaseAnonKey?: string;
+  syncApiKeys?: boolean;
   activeEqPresetId: string;
   eqBypassed: boolean;
   smartShuffleEnabled: boolean;

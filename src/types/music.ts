@@ -84,3 +84,10 @@ export interface ChartCacheEntry {
   fetchedAt: number;
   expiresAt: number;
 }
+
+export interface SyncTombstone {
+  key: string;
+  entityType: 'track' | 'playlist' | 'eq_preset';
+  entityId: string;
+  deletedAt: number;
+}

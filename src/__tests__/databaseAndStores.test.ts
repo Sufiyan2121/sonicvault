@@ -37,7 +37,7 @@ describe('Phase 2: IndexedDB Schema, Seeding & Zustand Stores', () => {
     await db.open();
   });
 
-  it('creates all 10 object stores and seeds built-in presets, smart playlists, settings & session idempotently', async () => {
+  it('creates all 11 object stores and seeds built-in presets, smart playlists, settings & session idempotently', async () => {
     const storeNames = db.tables.map((t) => t.name).sort();
     expect(storeNames).toEqual([
       'app_settings',
@@ -49,6 +49,7 @@ describe('Phase 2: IndexedDB Schema, Seeding & Zustand Stores', () => {
       'lyrics_cache',
       'playback_session',
       'playlists',
+      'sync_tombstones',
       'tracks',
     ]);
 

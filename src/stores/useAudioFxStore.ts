@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { repos } from '../db/repositories';
 import { BUILT_IN_EQ_PRESETS } from '../db/seed';
+import { notifyLocalDataChanged } from '../services/syncEvents';
 import type { EqPreset, SleepTimerState, VibeMode, VisualizerStyle } from '../types/audio';
 import type { AppSettings } from '../types/settings';
 
@@ -69,6 +70,7 @@ export const useAudioFxStore = create<AudioFxState>((set, get) => ({
       vibeMode: preset.vibeMode,
     });
     void repos.settings.patch({ activeEqPresetId: preset.id });
+    notifyLocalDataChanged();
   },
 
   setBandGain: (bandIndex, gainDb) => {
@@ -89,29 +91,34 @@ export const useAudioFxStore = create<AudioFxState>((set, get) => ({
     const next = !get().eqBypassed;
     set({ eqBypassed: next });
     void repos.settings.patch({ eqBypassed: next });
+    notifyLocalDataChanged();
   },
 
   setVibeMode: (mode) => {
     const rate = mode === 'slowed_reverb' ? 0.84 : mode === 'nightcore' ? 1.22 : 1;
     set({ vibeMode: mode, playbackRate: rate });
     void repos.settings.patch({ playbackRate: rate });
+    notifyLocalDataChanged();
   },
 
   setCrossfadeSec: (sec) => {
     const clamped = Math.max(0, Math.min(12, Math.round(sec)));
     set({ crossfadeSec: clamped });
     void repos.settings.patch({ crossfadeSec: clamped });
+    notifyLocalDataChanged();
   },
 
   setPlaybackRate: (rate) => {
     const clamped = Math.max(0.5, Math.min(2, Number(rate.toFixed(2))));
     set({ playbackRate: clamped });
     void repos.settings.patch({ playbackRate: clamped });
+    notifyLocalDataChanged();
   },
 
   setVisualizerStyle: (style) => {
     set({ visualizerStyle: style });
     void repos.settings.patch({ visualizerStyle: style });
+    notifyLocalDataChanged();
   },
 
   saveCustomPreset: async (name) => {
@@ -125,11 +132,13 @@ export const useAudioFxStore = create<AudioFxState>((set, get) => ({
       vibeMode,
     };
     await repos.eqPresets.put(preset);
+    await repos.tombstones.remove(`eq_preset:${preset.id}`);
     set((state) => ({
       presets: [...state.presets, preset],
       activePresetId: preset.id,
     }));
     void repos.settings.patch({ activeEqPresetId: preset.id });
+    notifyLocalDataChanged();
     return preset;
   },
 
@@ -137,12 +146,19 @@ export const useAudioFxStore = create<AudioFxState>((set, get) => ({
     const target = get().presets.find((p) => p.id === presetId);
     if (!target || target.isBuiltIn) return;
     await repos.eqPresets.remove(presetId);
+    await repos.tombstones.put({
+      key: `eq_preset:${presetId}`,
+      entityType: 'eq_preset',
+      entityId: presetId,
+      deletedAt: Date.now(),
+    });
     set((state) => {
       const remaining = state.presets.filter((p) => p.id !== presetId);
       const fallbackActive =
         state.activePresetId === presetId ? 'eq-flat' : state.activePresetId;
       return { presets: remaining, activePresetId: fallbackActive };
     });
+    notifyLocalDataChanged();
   },
 
   startSleepTimer: (mode, minutes = 15) => {

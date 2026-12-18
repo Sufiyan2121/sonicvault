@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { repos } from '../db/repositories';
 import { DEFAULT_APP_SETTINGS } from '../db/seed';
+import { notifyLocalDataChanged } from '../services/syncEvents';
 import {
   cleanOrphanBlobs,
   getStorageQuotaEstimate,
@@ -53,6 +54,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     }
     set({ settings: merged });
     await repos.settings.save(merged);
+    notifyLocalDataChanged();
   },
 
   refreshQuota: async () => {

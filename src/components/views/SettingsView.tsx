@@ -2,12 +2,16 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
+  Cloud,
+  CloudOff,
   Database,
   Download,
   Eye,
   EyeOff,
   HardDrive,
   Keyboard,
+  LogIn,
+  LogOut,
   Palette,
   RefreshCw,
   Server,
@@ -24,8 +28,10 @@ import {
   triggerBackupDownload,
 } from '../../services/backupService';
 import { DEFAULT_RAPIDAPI_HOST } from '../../services/converterService';
+import { resetSupabaseClientCache } from '../../services/supabaseClient';
 import { testYouTubeApiKey } from '../../services/youtubeService';
 import { useAudioFxStore } from '../../stores/useAudioFxStore';
+import { useAuthStore } from '../../stores/useAuthStore';
 import { useConverterStore } from '../../stores/useConverterStore';
 import { usePwaStore } from '../../stores/usePwaStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
@@ -74,13 +80,40 @@ export const SettingsView: React.FC = () => {
   const [includeKeysInBackup, setIncludeKeysInBackup] = useState(false);
   const [restoreMode, setRestoreMode] = useState<'merge' | 'replace'>('merge');
   const [backupNote, setBackupNote] = useState<string | null>(null);
+  const [supabaseUrlDraft, setSupabaseUrlDraft] = useState(settings.supabaseUrl ?? '');
+  const [supabaseAnonKeyDraft, setSupabaseAnonKeyDraft] = useState(
+    settings.supabaseAnonKey ?? ''
+  );
+  const [showSupabaseKey, setShowSupabaseKey] = useState(false);
+  const [supabaseConfigOpen, setSupabaseConfigOpen] = useState(false);
+  const [supabaseNote, setSupabaseNote] = useState<string | null>(null);
   const backupFileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setYtKeyDraft(settings.youtubeApiKey);
     setConverterUrlDraft(settings.converterApiUrl ?? '');
     setRapidKeyDraft(settings.rapidApiKey ?? '');
-  }, [settings.youtubeApiKey, settings.converterApiUrl, settings.rapidApiKey]);
+    setSupabaseUrlDraft(settings.supabaseUrl ?? '');
+    setSupabaseAnonKeyDraft(settings.supabaseAnonKey ?? '');
+  }, [
+    settings.youtubeApiKey,
+    settings.converterApiUrl,
+    settings.rapidApiKey,
+    settings.supabaseUrl,
+    settings.supabaseAnonKey,
+  ]);
+
+  const {
+    configured: cloudConfigured,
+    user: authUser,
+    syncing: cloudSyncing,
+    lastSyncedAt,
+    syncError,
+    setAuthModalOpen,
+    syncNow,
+    signOut,
+    refreshConfig,
+  } = useAuthStore();
 
   const converterHealth = useConverterStore((s) => s.health);
   const checkingConverter = useConverterStore((s) => s.checkingHealth);
@@ -193,6 +226,176 @@ export const SettingsView: React.FC = () => {
           All preferences below persist automatically in local IndexedDB across browser reloads.
         </p>
       </div>
+
+      {/* Account & Multi-Device Cloud Sync */}
+      <section className="p-5 rounded-lg bg-[var(--bg-card)] space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            {cloudConfigured ? (
+              <Cloud className="w-5 h-5 text-[var(--accent)] shrink-0 mt-0.5" />
+            ) : (
+              <CloudOff className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+            )}
+            <div>
+              <h2 className="text-sm font-bold text-white">
+                Account &amp; Multi-Device Cloud Sync
+              </h2>
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">
+                Sign in on your phone and laptop to sync saved songs metadata, playlists, likes,
+                EQ presets, stats, and preferences. Offline MP3 downloads always stay local on each
+                device.
+              </p>
+            </div>
+          </div>
+
+          <span
+            className={`px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider shrink-0 ${
+              authUser
+                ? 'bg-emerald-500/15 text-emerald-300'
+                : cloudConfigured
+                  ? 'bg-white/10 text-[var(--text-secondary)]'
+                  : 'bg-amber-500/15 text-amber-300'
+            }`}
+          >
+            {authUser ? 'Signed In' : cloudConfigured ? 'Ready' : 'Setup Needed'}
+          </span>
+        </div>
+
+        {authUser ? (
+          <div className="p-3.5 rounded-lg bg-[#1c1c1c] border border-white/10 flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-white truncate">{authUser.email}</div>
+              <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">
+                {lastSyncedAt
+                  ? `Last synced: ${new Date(lastSyncedAt).toLocaleString()}`
+                  : 'Ready to sync across devices'}
+              </div>
+              {syncError && <div className="text-[11px] text-rose-400 mt-1">{syncError}</div>}
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={cloudSyncing}
+                onClick={() => void syncNow(false)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-black text-xs font-bold disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${cloudSyncing ? 'animate-spin' : ''}`} />
+                <span>{cloudSyncing ? 'Syncing...' : 'Sync Now'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void signOut()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#2a2a2a] hover:bg-[#353535] text-white text-xs font-semibold"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Sign Out</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setAuthModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-black text-xs font-bold"
+            >
+              <LogIn className="w-3.5 h-3.5" />
+              <span>Sign In / Create Account</span>
+            </button>
+          </div>
+        )}
+
+        <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer">
+          <input
+            type="checkbox"
+            checked={Boolean(settings.syncApiKeys)}
+            onChange={(e) => void updateSettings({ syncApiKeys: e.target.checked })}
+            className="accent-[var(--accent)]"
+          />
+          <span>Sync YouTube / RapidAPI keys &amp; converter URL across my signed-in devices</span>
+        </label>
+
+        <div className="pt-2 border-t border-white/10">
+          <button
+            type="button"
+            onClick={() => setSupabaseConfigOpen((v) => !v)}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:text-white"
+          >
+            {supabaseConfigOpen ? (
+              <ChevronUp className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5" />
+            )}
+            <span>Supabase Project Connection (Optional Custom Override)</span>
+          </button>
+
+          {supabaseConfigOpen && (
+            <div className="mt-3 space-y-3 p-3.5 rounded-lg bg-[#161616] border border-white/10">
+              <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                Normally configured via Vercel environment variables (
+                <code className="text-white/90">VITE_SUPABASE_URL</code> and{' '}
+                <code className="text-white/90">VITE_SUPABASE_ANON_KEY</code>). You can also paste
+                them here to connect or override on this device.
+              </p>
+
+              <div className="space-y-2">
+                <input
+                  type="url"
+                  value={supabaseUrlDraft}
+                  onChange={(e) => setSupabaseUrlDraft(e.target.value)}
+                  placeholder="https://your-project-id.supabase.co"
+                  aria-label="Supabase Project URL"
+                  className="w-full px-3 py-2 rounded-md bg-[#242424] text-xs text-white placeholder:text-white/30 outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                />
+
+                <div className="relative">
+                  <input
+                    type={showSupabaseKey ? 'text' : 'password'}
+                    value={supabaseAnonKeyDraft}
+                    onChange={(e) => setSupabaseAnonKeyDraft(e.target.value)}
+                    placeholder="Supabase Publishable / Anon Key"
+                    aria-label="Supabase Anon Key"
+                    className="w-full pl-3 pr-9 py-2 rounded-md bg-[#242424] text-xs text-white placeholder:text-white/30 outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowSupabaseKey((v) => !v)}
+                    aria-label={showSupabaseKey ? 'Hide Supabase key' : 'Show Supabase key'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-secondary)] hover:text-white"
+                  >
+                    {showSupabaseKey ? (
+                      <EyeOff className="w-3.5 h-3.5" />
+                    ) : (
+                      <Eye className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await updateSettings({
+                      supabaseUrl: supabaseUrlDraft.trim(),
+                      supabaseAnonKey: supabaseAnonKeyDraft.trim(),
+                    });
+                    resetSupabaseClientCache();
+                    await refreshConfig();
+                    setSupabaseNote('Supabase settings saved.');
+                  }}
+                  className="px-3.5 py-1.5 rounded-full bg-white text-black text-xs font-bold hover:bg-[#eaeaea]"
+                >
+                  Save Cloud Config
+                </button>
+                {supabaseNote && (
+                  <span className="text-xs text-[var(--accent)] font-medium">{supabaseNote}</span>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
 
       {/* Theme Accent Studio */}
       <section className="p-5 rounded-lg bg-[var(--bg-card)] space-y-4">

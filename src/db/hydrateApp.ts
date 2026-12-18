@@ -5,6 +5,7 @@ import { useLibraryStore } from '../stores/useLibraryStore';
 import { usePlayerStore } from '../stores/usePlayerStore';
 import { useSettingsStore } from '../stores/useSettingsStore';
 import { useUiStore } from '../stores/useUiStore';
+import { useAuthStore } from '../stores/useAuthStore';
 
 let bootstrapPromise: Promise<void> | null = null;
 
@@ -39,6 +40,9 @@ export function hydrateApp(): Promise<void> {
       rightDrawerOpen: resolvedSettings.rightDrawerOpen,
       activeRightTab: resolvedSettings.activeRightTab,
     });
+
+    // Initialize optional Supabase auth & multi-device sync
+    void useAuthStore.getState().initAuth();
   })();
 
   return bootstrapPromise;
