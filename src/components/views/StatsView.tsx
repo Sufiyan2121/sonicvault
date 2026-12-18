@@ -7,6 +7,7 @@ import {
   HardDrive,
   Play,
   RefreshCw,
+  Sparkles,
   Trash2,
   UserRound,
 } from 'lucide-react';
@@ -48,6 +49,7 @@ function formatMinutesLabel(totalSec: number): string {
 
 export const StatsView: React.FC = () => {
   const navigate = useUiStore((s) => s.navigate);
+  const setWrappedModalOpen = useUiStore((s) => s.setWrappedModalOpen);
   const tracksById = useLibraryStore((s) => s.tracksById);
   const currentTrackId = usePlayerStore((s) => s.currentTrackId);
   const status = usePlayerStore((s) => s.status);
@@ -159,6 +161,30 @@ export const StatsView: React.FC = () => {
             </button>
           )}
         </div>
+      </div>
+
+      {/* SonicVault Wrapped Interactive Story Hero Banner */}
+      <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-r from-[#1db954]/25 via-[#7c3aed]/25 to-[#06b6d4]/20 border border-white/15 flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest text-[var(--accent)]">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Interactive Story &amp; Shareable Card</span>
+          </div>
+          <h2 className="text-lg sm:text-xl font-black text-white">
+            Your SonicVault Wrapped Is Ready
+          </h2>
+          <p className="text-xs text-white/75">
+            Swipe through your top songs, #1 artist fan tier, Audio Aura, Soundtown, and export a shareable poster card.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setWrappedModalOpen(true)}
+          className="px-5 py-2.5 rounded-full bg-[var(--accent)] hover:brightness-110 text-black text-xs font-extrabold inline-flex items-center gap-2 shadow-lg shrink-0 transition-transform hover:scale-105"
+        >
+          <Sparkles className="w-4 h-4" />
+          <span>Open Wrapped Story</span>
+        </button>
       </div>
 
       {/* KPI Strip */}

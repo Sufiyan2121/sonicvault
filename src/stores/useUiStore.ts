@@ -29,6 +29,7 @@ interface UiState {
   fullScreenTab: 'player' | 'visualizer' | 'lyrics' | 'audio-fx' | 'queue';
   mobileDrawerOpen: boolean;
   youtubeModalOpen: boolean;
+  wrappedModalOpen: boolean;
 
   themeAccent: ThemeAccent;
   amoledBlack: boolean;
@@ -60,6 +61,7 @@ interface UiState {
   openFullScreenTab: (tab: 'player' | 'visualizer' | 'lyrics' | 'audio-fx' | 'queue') => void;
   setMobileDrawerOpen: (open: boolean) => void;
   setYoutubeModalOpen: (open: boolean) => void;
+  setWrappedModalOpen: (open: boolean) => void;
   setThemeAccent: (accent: ThemeAccent) => void;
   setAmoledBlack: (enabled: boolean) => void;
   setShortcutsModalOpen: (open: boolean) => void;
@@ -151,6 +153,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   fullScreenTab: 'player',
   mobileDrawerOpen: false,
   youtubeModalOpen: false,
+  wrappedModalOpen: false,
 
   themeAccent: 'spotify-green',
   amoledBlack: false,
@@ -233,6 +236,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   openFullScreenTab: (tab) => set({ fullScreenOpen: true, fullScreenTab: tab }),
   setMobileDrawerOpen: (open) => set({ mobileDrawerOpen: open }),
   setYoutubeModalOpen: (open) => set({ youtubeModalOpen: open }),
+  setWrappedModalOpen: (open) => set({ wrappedModalOpen: open }),
 
   setThemeAccent: (accent) => {
     document.documentElement.setAttribute('data-theme', accent);

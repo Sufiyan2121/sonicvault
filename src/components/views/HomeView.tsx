@@ -117,6 +117,7 @@ export const HomeView: React.FC = () => {
     homeChip,
     setHomeChip,
     setYoutubeModalOpen,
+    setWrappedModalOpen,
   } = useUiStore();
   const dbPlaylists = useLibraryStore((s) => s.playlists);
   const tracksById = useLibraryStore((s) => s.tracksById);
@@ -420,6 +421,39 @@ export const HomeView: React.FC = () => {
           ))}
         </div>
       </section>
+
+      {/* Compact SonicVault Wrapped Launch Card */}
+      {homeChip === 'all' && (
+        <section
+          onClick={() => setWrappedModalOpen(true)}
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setWrappedModalOpen(true);
+            }
+          }}
+          className="p-4 sm:p-5 rounded-xl bg-gradient-to-r from-[#1db954]/20 via-[#7c3aed]/20 to-[#ec4899]/15 border border-white/10 hover:border-white/25 flex items-center justify-between gap-4 cursor-pointer transition-all"
+        >
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-[var(--accent)] text-black flex items-center justify-center shrink-0 shadow-md">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm sm:text-base font-black text-white truncate">
+                Your SonicVault Wrapped
+              </div>
+              <div className="text-xs text-white/75 truncate">
+                Relive your top tracks, Audio Aura, Soundtown &amp; download a share card
+              </div>
+            </div>
+          </div>
+          <span className="px-4 py-1.5 rounded-full bg-white text-black text-xs font-extrabold shrink-0">
+            View
+          </span>
+        </section>
+      )}
 
       {/* Jump Back Into Your Offline Vault */}
       {recentVaultTracks.length > 0 && (homeChip === 'all' || homeChip === 'offline') && (

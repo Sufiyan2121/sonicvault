@@ -4,7 +4,11 @@ import { hydrateApp, resetHydrateForTests } from '../db/hydrateApp';
 import { repos } from '../db/repositories';
 import { exportSonicVaultBackup, importSonicVaultBackup } from '../services/backupService';
 import { importAudioFiles } from '../services/importService';
-import { computeListeningStats, computeStreakDays } from '../services/statsService';
+import {
+  buildWrappedReport,
+  computeListeningStats,
+  computeStreakDays,
+} from '../services/statsService';
 import { useLibraryStore } from '../stores/useLibraryStore';
 import { useSettingsStore } from '../stores/useSettingsStore';
 import type { ListeningEvent, Track } from '../types/music';
@@ -170,5 +174,72 @@ describe('Phase 7: Mini Wrapped Stats & JSON Backup/Relinking', () => {
     expect(restoredYt?.isOfflineReady).toBe(false);
     expect(restoredYt?.fileFormat).toBe('YT');
     expect(restoredYt?.isLiked).toBe(true);
+  });
+
+  it('builds Spotify-Wrapped story reports with aura, fan tier, soundtown, and playCount fallback', () => {
+    const now = new Date('2026-12-18T23:15:00').getTime();
+    const tracksById: Record<string, Track> = {
+      'yt:ashke': {
+        id: 'yt:ashke',
+        sourceType: 'youtube',
+        sourceId: 'ashke',
+        title: 'Ashke',
+        artist: 'Karan Aujla',
+        album: 'Single',
+        genre: 'Punjabi Pop',
+        durationSec: 210,
+        isOfflineReady: false,
+        isLiked: true,
+        playCount: 6,
+        dateAdded: now - 10000,
+      },
+      'yt:softly': {
+        id: 'yt:softly',
+        sourceType: 'youtube',
+        sourceId: 'softly',
+        title: 'Softly',
+        artist: 'Karan Aujla',
+        album: 'Single',
+        genre: 'Punjabi Pop',
+        durationSec: 180,
+        isOfflineReady: false,
+        isLiked: false,
+        playCount: 2,
+        dateAdded: now - 9000,
+      },
+    };
+
+    const lateNightEvents: ListeningEvent[] = [
+      {
+        trackId: 'yt:ashke',
+        startedAt: now - 200_000,
+        listenedSec: 420,
+        completed: true,
+        sourceType: 'youtube',
+      },
+      {
+        trackId: 'yt:softly',
+        startedAt: now - 100_000,
+        listenedSec: 180,
+        completed: true,
+        sourceType: 'youtube',
+      },
+    ];
+
+    const wrapped = buildWrappedReport(lateNightEvents, tracksById, 'all', now);
+    expect(wrapped.hasData).toBe(true);
+    expect(wrapped.yearLabel).toBe('2026');
+    expect(wrapped.topTrack?.track.id).toBe('yt:ashke');
+    expect(wrapped.topArtist?.artist).toBe('Karan Aujla');
+    expect(wrapped.topArtistFanTier).toBe('Top 0.5% Superfan');
+    expect(wrapped.topGenre).toBe('Punjabi Pop');
+    expect(wrapped.aura.title).toBe('Midnight Nocturne');
+    expect(wrapped.soundTown).toBe('Chandigarh Afterhours');
+
+    // Synced track playCount fallback works even before detailed history arrives
+    const fallbackWrapped = buildWrappedReport([], tracksById, 'all', now);
+    expect(fallbackWrapped.hasData).toBe(true);
+    expect(fallbackWrapped.topTrack?.track.id).toBe('yt:ashke');
+    expect(fallbackWrapped.totalMinutes).toBeGreaterThan(0);
   });
 });

@@ -15,6 +15,7 @@ import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
 import { ToastContainer } from './ToastContainer';
 import { AddYoutubeModal } from '../library/AddYoutubeModal';
 import { AuthModal } from '../auth/AuthModal';
+import { WrappedStoryModal } from '../stats/WrappedStoryModal';
 import { DropzoneOverlay } from '../library/DropzoneOverlay';
 import { YouTubeDock } from '../player/YouTubeDock';
 import { HomeView } from '../views/HomeView';
@@ -130,6 +131,7 @@ export const AppShell: React.FC = () => {
         onClose={() => setYoutubeModalOpen(false)}
       />
       <AuthModal />
+      <WrappedStoryModal />
       <YouTubeDock />
       <ToastContainer />
     </div>

@@ -174,3 +174,220 @@ export function computeListeningStats(
     sourceMix,
   };
 }
+
+export interface WrappedAura {
+  title: string;
+  subtitle: string;
+  colors: [string, string];
+  traits: [string, string, string];
+}
+
+export interface WrappedReport {
+  yearLabel: string;
+  timeframe: StatsTimeframe;
+  stats: ListeningStatsSummary;
+  hasData: boolean;
+  totalMinutes: number;
+  totalHours: number;
+  funComparison: string;
+  topTrack: TopTrackStat | null;
+  topArtist: TopArtistStat | null;
+  topArtistSharePct: number;
+  topArtistFanTier: string;
+  peakHour: number;
+  peakHourLabel: string;
+  timeOfDayLabel: string;
+  topGenre: string;
+  aura: WrappedAura;
+  soundTown: string;
+}
+
+const IGNORED_WRAPPED_GENRES = new Set(['', 'unknown', 'youtube', 'single', 'local', 'audius']);
+
+function formatHourLabel(hour: number): string {
+  const h = ((hour % 24) + 24) % 24;
+  if (h === 0) return '12:00 AM';
+  if (h < 12) return `${h}:00 AM`;
+  if (h === 12) return '12:00 PM';
+  return `${h - 12}:00 PM`;
+}
+
+function getFunTimeComparison(totalMinutes: number): string {
+  if (totalMinutes >= 600) return 'A full intercontinental flight worth of music';
+  if (totalMinutes >= 240) return 'Enough to drive nonstop from Mumbai to Pune & back';
+  if (totalMinutes >= 120) return 'Longer than a full-length feature film';
+  if (totalMinutes >= 45) return 'A complete high-energy workout session';
+  if (totalMinutes >= 10) return 'A solid daily commute soundtrack';
+  return 'Just warming up your SonicVault speakers';
+}
+
+export function buildWrappedReport(
+  events: ListeningEvent[],
+  tracksById: Record<string, Track>,
+  timeframe: StatsTimeframe = 'all',
+  now = Date.now()
+): WrappedReport {
+  let stats = computeListeningStats(events, tracksById, timeframe, now);
+
+  // Graceful fallback: if history log is thin but synced tracks carry playCounts, surface them
+  if (stats.topTracks.length === 0) {
+    const playedTracks = Object.values(tracksById)
+      .filter((t) => t.playCount > 0)
+      .sort((a, b) => b.playCount - a.playCount)
+      .slice(0, 10);
+
+    if (playedTracks.length > 0) {
+      const topTracks: TopTrackStat[] = playedTracks.map((track) => ({
+        track,
+        listenedSec: Math.max(60, (track.durationSec || 180) * track.playCount),
+        plays: track.playCount,
+      }));
+      const artistMap = new Map<string, { sec: number; plays: number; trackIds: Set<string> }>();
+      let estTotalSec = 0;
+      let estPlays = 0;
+      for (const item of topTracks) {
+        estTotalSec += item.listenedSec;
+        estPlays += item.plays;
+        const name = item.track.artist.trim() || 'Unknown Artist';
+        const cur = artistMap.get(name) ?? { sec: 0, plays: 0, trackIds: new Set<string>() };
+        cur.sec += item.listenedSec;
+        cur.plays += item.plays;
+        cur.trackIds.add(item.track.id);
+        artistMap.set(name, cur);
+      }
+      const topArtists: TopArtistStat[] = Array.from(artistMap.entries())
+        .map(([artist, s]) => ({
+          artist,
+          listenedSec: s.sec,
+          plays: s.plays,
+          trackCount: s.trackIds.size,
+        }))
+        .sort((a, b) => b.listenedSec - a.listenedSec)
+        .slice(0, 8);
+
+      stats = {
+        ...stats,
+        totalListenedSec: estTotalSec,
+        totalPlays: estPlays,
+        uniqueArtists: artistMap.size,
+        uniqueTracks: topTracks.length,
+        topTracks,
+        topArtists,
+      };
+    }
+  }
+
+  const totalMinutes = Math.max(stats.totalPlays > 0 ? 1 : 0, Math.round(stats.totalListenedSec / 60));
+  const totalHours = Number((stats.totalListenedSec / 3600).toFixed(1));
+  const topTrack = stats.topTracks[0] ?? null;
+  const topArtist = stats.topArtists[0] ?? null;
+
+  const topArtistSharePct =
+    topArtist && stats.totalListenedSec > 0
+      ? Math.min(100, Math.round((topArtist.listenedSec / stats.totalListenedSec) * 100))
+      : 0;
+
+  const topArtistFanTier =
+    topArtistSharePct >= 45
+      ? 'Top 0.5% Superfan'
+      : topArtistSharePct >= 25
+        ? 'Top 2% Fan'
+        : 'Devoted Listener';
+
+  let peakHour = 21;
+  let peakHourVal = -1;
+  stats.hourlyBucketsSec.forEach((sec, hour) => {
+    if (sec > peakHourVal) {
+      peakHourVal = sec;
+      peakHour = hour;
+    }
+  });
+  if (peakHourVal <= 0) peakHour = new Date(now).getHours();
+
+  const timeOfDayLabel =
+    peakHour >= 22 || peakHour < 5
+      ? 'Late-Night Owls'
+      : peakHour < 11
+        ? 'Morning Risers'
+        : peakHour < 17
+          ? 'Afternoon Cruisers'
+          : 'Golden Hour Listeners';
+
+  const genreCounts = new Map<string, number>();
+  for (const item of stats.topTracks) {
+    const g = item.track.genre?.trim() ?? '';
+    if (!IGNORED_WRAPPED_GENRES.has(g.toLowerCase())) {
+      genreCounts.set(g, (genreCounts.get(g) ?? 0) + item.listenedSec);
+    }
+  }
+  const topGenre =
+    Array.from(genreCounts.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'Multi-Genre';
+
+  const replayRatio =
+    topTrack && stats.totalListenedSec > 0 ? topTrack.listenedSec / stats.totalListenedSec : 0;
+
+  let aura: WrappedAura;
+  let soundTown: string;
+
+  if (peakHour >= 22 || peakHour < 5) {
+    aura = {
+      title: 'Midnight Nocturne',
+      subtitle: 'You come alive when the city goes quiet — moody hooks and late-night replays.',
+      colors: ['#7c3aed', '#06b6d4'],
+      traits: ['Nocturnal', 'Deep Focus', 'Unfiltered'],
+    };
+    soundTown = 'Chandigarh Afterhours';
+  } else if (peakHour >= 5 && peakHour < 11) {
+    aura = {
+      title: 'Golden Hour Risers',
+      subtitle: 'Fresh mornings powered by crisp melodies, clean beats, and momentum.',
+      colors: ['#f59e0b', '#fb7185'],
+      traits: ['Energizing', 'Crisp', 'Upbeat'],
+    };
+    soundTown = 'Mumbai Marine Drive';
+  } else if (replayRatio >= 0.35) {
+    aura = {
+      title: 'Obsessed Purist',
+      subtitle: 'When a track hits right, you keep it on lock until every bar feels like home.',
+      colors: ['#1db954', '#a3e635'],
+      traits: ['Loyal', 'On Repeat', 'Selective'],
+    };
+    soundTown = 'Toronto Velvet Studio';
+  } else if (stats.uniqueArtists >= 8) {
+    aura = {
+      title: 'Sonic Explorer',
+      subtitle: 'Always crate-digging across YouTube, Audius, and your Vault for fresh heat.',
+      colors: ['#ec4899', '#6366f1'],
+      traits: ['Curious', 'Cross-Genre', 'Bold'],
+    };
+    soundTown = 'Tokyo Shibuya Crate';
+  } else {
+    aura = {
+      title: 'Main Character Vibe',
+      subtitle: 'Balanced rotation built for headphones, road trips, and locked-in sessions.',
+      colors: ['#1db954', '#8b5cf6'],
+      traits: ['Versatile', 'Rhythmic', 'In the Zone'],
+    };
+    soundTown = 'London Underground FM';
+  }
+
+  return {
+    yearLabel: String(new Date(now).getFullYear()),
+    timeframe,
+    stats,
+    hasData: stats.topTracks.length > 0,
+    totalMinutes,
+    totalHours,
+    funComparison: getFunTimeComparison(totalMinutes),
+    topTrack,
+    topArtist,
+    topArtistSharePct,
+    topArtistFanTier,
+    peakHour,
+    peakHourLabel: formatHourLabel(peakHour),
+    timeOfDayLabel,
+    topGenre,
+    aura,
+    soundTown,
+  };
+}
