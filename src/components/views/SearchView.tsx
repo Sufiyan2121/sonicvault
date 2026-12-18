@@ -20,7 +20,7 @@ import { useLibraryStore } from '../../stores/useLibraryStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { Track } from '../../types/music';
-import { buildCrossSourceLinks } from '../../utils/trackMatching';
+import { buildCrossSourceLinks, findLinkedTracks } from '../../utils/trackMatching';
 import { MobileHeader } from '../layout/MobileHeader';
 import { AddYoutubeModal } from '../library/AddYoutubeModal';
 import { ResolveFullTrackModal } from '../library/ResolveFullTrackModal';
@@ -49,7 +49,7 @@ const GENRE_TILES = [
   { name: 'Synthwave', color: 'bg-[#477d95]' },
 ];
 
-const SOURCE_TABS = ['All', 'Offline Vault', 'Audius', 'Open CC', 'Charts', 'YouTube'] as const;
+const SOURCE_TABS = ['All', 'YouTube', 'Offline Vault', 'Audius', 'Open CC', 'Charts'] as const;
 
 export const SearchView: React.FC = () => {
   const navigate = useUiStore((s) => s.navigate);
@@ -183,25 +183,37 @@ export const SearchView: React.FC = () => {
     if (activeTab === 'Charts') return itunesResults;
     if (activeTab === 'YouTube') return ytResults;
     return [
+      ...ytResults,
       ...localResults,
       ...audiusResults,
       ...archiveResults,
       ...itunesResults,
-      ...ytResults,
     ];
   }, [activeTab, localResults, audiusResults, archiveResults, itunesResults, ytResults]);
 
-  const linkedBundle = useMemo(
-    () =>
-      buildCrossSourceLinks(query, [
-        ...localResults,
-        ...audiusResults,
-        ...archiveResults,
-        ...ytResults,
-        ...itunesResults,
-      ]),
-    [query, localResults, audiusResults, archiveResults, ytResults, itunesResults]
-  );
+  const linkedBundle = useMemo(() => {
+    const fullPool = [
+      ...ytResults,
+      ...localResults,
+      ...audiusResults,
+      ...archiveResults,
+      ...itunesResults,
+    ];
+    if (activeTab === 'All') {
+      return buildCrossSourceLinks(query, fullPool);
+    }
+    const first = combinedResults[0];
+    return first ? findLinkedTracks(first, fullPool, 0.35) : null;
+  }, [
+    activeTab,
+    combinedResults,
+    query,
+    ytResults,
+    localResults,
+    audiusResults,
+    archiveResults,
+    itunesResults,
+  ]);
 
   const topTrack = linkedBundle?.primary ?? combinedResults[0];
 
@@ -330,7 +342,7 @@ export const SearchView: React.FC = () => {
           {searchingRemote && combinedResults.length === 0 ? (
             <div className="py-12 flex items-center justify-center gap-2 text-xs text-[var(--text-secondary)]">
               <Loader2 className="w-4 h-4 animate-spin text-[var(--accent)]" />
-              <span>Searching Vault, Audius &amp; Charts...</span>
+              <span>Searching YouTube, Vault, Audius &amp; Charts...</span>
             </div>
           ) : combinedResults.length > 0 ? (
             <>

@@ -61,7 +61,28 @@ describe('Cross-source YouTube <-> Audius song matching', () => {
     expect(scoreTrackSimilarity(audius, youtube)).toBeGreaterThan(0.7);
     const linked = buildCrossSourceLinks('Baila', [unrelated, audius, youtube]);
     expect(linked).not.toBeNull();
+    expect(linked?.primary.id).toBe('yt:abc123def45');
     expect(linked?.audius?.id).toBe('audius:1');
     expect(linked?.youtube?.id).toBe('yt:abc123def45');
+  });
+
+  it('prioritizes YouTube over unrelated Audius matches', () => {
+    const audiusUnrelated = makeTrack({
+      id: 'audius:crazy',
+      sourceType: 'audius',
+      title: 'Crazy',
+      artist: 'Matthew Chaim',
+    });
+    const youtubeExact = makeTrack({
+      id: 'yt:crazy4u',
+      sourceType: 'youtube',
+      title: 'Crazy4U (Official Video)',
+      artist: 'Sony Music India',
+    });
+
+    const linked = buildCrossSourceLinks('crazy4u', [audiusUnrelated, youtubeExact]);
+    expect(linked?.primary.id).toBe('yt:crazy4u');
+    expect(linked?.youtube?.id).toBe('yt:crazy4u');
+    expect(linked?.audius).toBeUndefined();
   });
 });

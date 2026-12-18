@@ -133,7 +133,7 @@ const SortablePlaylistRow: React.FC<{
         >
           <Trash2 className="w-3.5 h-3.5" />
         </button>
-        <span className="font-mono-tabular text-xs text-[var(--text-secondary)] w-10 text-right">
+        <span className="shrink-0 whitespace-nowrap font-mono-tabular text-xs text-[var(--text-secondary)] w-11 text-right">
           {track.sourceType === 'youtube' && track.durationSec === 0
             ? '--:--'
             : formatDuration(track.durationSec)}

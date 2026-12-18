@@ -68,6 +68,15 @@ export function buildCleanSongQuery(track: Pick<Track, 'title' | 'artist'>): str
   return combined.trim() || track.title.trim();
 }
 
+function containsWholePhrase(haystack: string, needle: string): boolean {
+  return (
+    haystack === needle ||
+    haystack.startsWith(`${needle} `) ||
+    haystack.endsWith(` ${needle}`) ||
+    haystack.includes(` ${needle} `)
+  );
+}
+
 export function scoreTrackSimilarity(a: Track, b: Track): number {
   const aTitleNorm = normalizeSongText(a.title);
   const bTitleNorm = normalizeSongText(b.title);
@@ -89,7 +98,7 @@ export function scoreTrackSimilarity(a: Track, b: Track): number {
   const unionSize = new Set([...aTokens, ...bTokens]).size;
   let score = unionSize > 0 ? overlap / unionSize : 0;
 
-  if (aTitleNorm.includes(bTitleNorm) || bTitleNorm.includes(aTitleNorm)) {
+  if (containsWholePhrase(aTitleNorm, bTitleNorm) || containsWholePhrase(bTitleNorm, aTitleNorm)) {
     score = Math.max(score, 0.72);
   }
 
@@ -157,8 +166,8 @@ export function findLinkedTracks(
 }
 
 /**
- * Picks the strongest cross-linked song bundle from search results (preferring a track
- * matched across both Audius and YouTube, or pairing the top results for the query).
+ * Picks the strongest cross-linked song bundle from search results with YouTube prioritized
+ * as the primary source whenever YouTube results are available.
  */
 export function buildCrossSourceLinks(query: string, pool: Track[]): LinkedSourceBundle | null {
   if (pool.length === 0) return null;
@@ -170,30 +179,28 @@ export function buildCrossSourceLinks(query: string, pool: Track[]): LinkedSourc
   let bestBundle: LinkedSourceBundle | null = null;
   let bestPairScore = 0;
 
-  for (const a of audiusList.slice(0, 8)) {
-    for (const y of ytList.slice(0, 8)) {
-      const s = scoreTrackSimilarity(a, y);
+  for (const y of ytList.slice(0, 8)) {
+    for (const a of audiusList.slice(0, 8)) {
+      const s = scoreTrackSimilarity(y, a);
       if (s >= 0.35 && s > bestPairScore) {
         bestPairScore = s;
-        bestBundle = findLinkedTracks(a, pool, 0.35);
+        bestBundle = findLinkedTracks(y, pool, 0.35);
       }
     }
   }
 
   if (bestBundle) return bestBundle;
 
-  // Secondary fallback: if query matched directly on both sources even if titles vary (e.g. remixes/edits)
-  const cleanQ = normalizeSongText(query);
-  if (cleanQ && audiusList.length > 0 && ytList.length > 0) {
-    const aTop = audiusList[0];
-    const yTop = ytList[0];
-    const baseBundle = findLinkedTracks(aTop, pool, 0.3);
-    if (!baseBundle.youtube) {
-      baseBundle.youtube = yTop;
-    }
-    return baseBundle;
+  // Always prioritize the top YouTube result if available, without forcing unrelated Audius matches.
+  if (ytList.length > 0) {
+    return findLinkedTracks(ytList[0], pool, 0.35);
   }
 
-  const primary = localList[0] ?? audiusList[0] ?? ytList[0] ?? pool[0];
+  const cleanQ = normalizeSongText(query);
+  if (cleanQ && localList.length > 0) {
+    return findLinkedTracks(localList[0], pool, 0.3);
+  }
+
+  const primary = localList[0] ?? audiusList[0] ?? pool[0];
   return findLinkedTracks(primary, pool, 0.3);
 }

@@ -55,7 +55,7 @@ const OfflineSavedBadgeButton: React.FC<{ title: string }> = ({ title }) => (
     }
     title="Saved in Offline Vault"
     aria-label={`${title} is saved in Offline Vault`}
-    className="p-1.5 text-[var(--accent)] transition-colors"
+    className="w-7 h-7 rounded-full inline-flex items-center justify-center shrink-0 text-[var(--accent)] hover:bg-white/10 transition-colors"
   >
     <CheckCircle2 className="w-3.5 h-3.5" />
   </button>
@@ -74,7 +74,7 @@ const YouTubeOfflineButton: React.FC<{ track: Track }> = ({ track }) => {
         onClick={() => cancelConversion(track.sourceId)}
         title={`Converting (${job?.progress ?? 0}%) — Click to cancel`}
         aria-label={`Cancel MP3 conversion for ${track.title}`}
-        className="inline-flex items-center gap-1 px-1.5 py-1 rounded-full bg-white/10 text-[10px] font-mono-tabular text-[var(--accent)]"
+        className="inline-flex items-center gap-1 px-2 py-1 rounded-full shrink-0 whitespace-nowrap bg-white/10 text-[10px] font-mono-tabular text-[var(--accent)]"
       >
         <Loader2 className="w-3 h-3 animate-spin" />
         <span>{job?.progress ?? 0}%</span>
@@ -92,7 +92,7 @@ const YouTubeOfflineButton: React.FC<{ track: Track }> = ({ track }) => {
       onClick={() => void startConversion(track.sourceId)}
       title="Convert & Save MP3 Offline"
       aria-label={`Convert and save ${track.title} as MP3`}
-      className="p-1.5 transition-colors sm:opacity-0 sm:group-hover:opacity-100 text-[var(--text-secondary)] hover:text-white"
+      className="w-7 h-7 rounded-full inline-flex items-center justify-center shrink-0 transition-all sm:opacity-0 sm:group-hover:opacity-100 text-[var(--text-secondary)] hover:text-white hover:bg-white/10"
     >
       <Download className="w-3.5 h-3.5" />
     </button>
@@ -131,8 +131,8 @@ const TrackRow: React.FC<TrackRowProps> = ({
       }}
       className={`group grid items-center gap-3 px-2 sm:px-3 h-16 sm:h-14 rounded-md transition-colors cursor-pointer ${
         selectable
-          ? 'grid-cols-[24px_minmax(0,1fr)_auto] sm:grid-cols-[24px_32px_minmax(0,2fr)_minmax(0,1.2fr)_100px_145px]'
-          : 'grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[32px_minmax(0,2fr)_minmax(0,1.2fr)_100px_145px]'
+          ? 'grid-cols-[24px_minmax(0,1fr)_auto] sm:grid-cols-[24px_32px_minmax(0,1fr)_84px_240px] md:grid-cols-[24px_32px_minmax(0,1.7fr)_minmax(0,0.85fr)_84px_252px]'
+          : 'grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[32px_minmax(0,1fr)_84px_240px] md:grid-cols-[32px_minmax(0,1.7fr)_minmax(0,0.85fr)_84px_252px]'
       } ${isSelected ? 'bg-[#2a2a2a]' : 'hover:bg-white/10 active:bg-white/15'}`}
     >
       {selectable && (
@@ -194,19 +194,19 @@ const TrackRow: React.FC<TrackRowProps> = ({
         </div>
       </div>
 
-      {/* Album (Tablet/Desktop) */}
-      <div className="hidden sm:block text-xs text-[var(--text-secondary)] truncate">
+      {/* Album (Tablet Landscape / Desktop) */}
+      <div className="hidden md:block text-xs text-[var(--text-secondary)] truncate">
         {track.album}
       </div>
 
       {/* Source Badge (Desktop) */}
-      <div className="hidden sm:flex items-center justify-end">
+      <div className="hidden sm:flex items-center justify-end min-w-0">
         <SourceBadge track={track} />
       </div>
 
       {/* Actions + Duration */}
       <div
-        className="flex items-center justify-end gap-1 sm:gap-1.5"
+        className="flex items-center justify-end gap-0.5 sm:gap-1 min-w-0"
         onClick={(e) => e.stopPropagation()}
       >
         {(track.sourceType === 'audius' || track.sourceType === 'archive') &&
@@ -218,7 +218,7 @@ const TrackRow: React.FC<TrackRowProps> = ({
               onClick={() => void downloadTrackForOffline(track)}
               title="Save for Offline"
               aria-label="Save for Offline"
-              className="p-1.5 transition-colors sm:opacity-0 sm:group-hover:opacity-100 text-[var(--text-secondary)] hover:text-white"
+              className="w-7 h-7 rounded-full inline-flex items-center justify-center shrink-0 transition-all sm:opacity-0 sm:group-hover:opacity-100 text-[var(--text-secondary)] hover:text-white hover:bg-white/10"
             >
               <Download className="w-3.5 h-3.5" />
             </button>
@@ -234,7 +234,7 @@ const TrackRow: React.FC<TrackRowProps> = ({
             onClick={() => onResolveFull(track)}
             title="Find Full Version"
             aria-label={`Find full version of ${track.title}`}
-            className="p-1.5 text-[var(--accent)] hover:text-white transition-colors"
+            className="w-7 h-7 rounded-full inline-flex items-center justify-center shrink-0 text-[var(--accent)] hover:text-white hover:bg-white/10 transition-colors"
           >
             <Sparkles className="w-3.5 h-3.5" />
           </button>
@@ -246,7 +246,7 @@ const TrackRow: React.FC<TrackRowProps> = ({
             onClick={() => void copyYouTubeTrackLink(track)}
             title="Copy YouTube link"
             aria-label={`Copy YouTube link for ${track.title}`}
-            className="p-1.5 text-[var(--text-secondary)] hover:text-white sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
+            className="w-7 h-7 rounded-full inline-flex items-center justify-center shrink-0 text-[var(--text-secondary)] hover:text-white hover:bg-white/10 sm:opacity-0 sm:group-hover:opacity-100 transition-all"
           >
             <Copy className="w-3.5 h-3.5" />
           </button>
@@ -258,7 +258,7 @@ const TrackRow: React.FC<TrackRowProps> = ({
             onClick={() => onResolveFull(track)}
             title="Switch / Link YouTube & Audius Streams"
             aria-label={`Link streams for ${track.title}`}
-            className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--accent)] sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
+            className="w-7 h-7 rounded-full inline-flex items-center justify-center shrink-0 text-[var(--text-secondary)] hover:text-[var(--accent)] hover:bg-white/10 sm:opacity-0 sm:group-hover:opacity-100 transition-all"
           >
             <Link2 className="w-3.5 h-3.5" />
           </button>
@@ -268,7 +268,7 @@ const TrackRow: React.FC<TrackRowProps> = ({
           type="button"
           onClick={onToggleLike}
           aria-label={track.isLiked ? 'Remove from Liked Songs' : 'Save to Liked Songs'}
-          className={`p-1.5 flex items-center justify-center transition-all ${
+          className={`w-7 h-7 rounded-full inline-flex items-center justify-center shrink-0 hover:bg-white/10 transition-all ${
             track.isLiked
               ? 'text-[var(--accent)] opacity-100'
               : 'text-[var(--text-secondary)] hover:text-white sm:opacity-0 sm:group-hover:opacity-100'
@@ -282,7 +282,7 @@ const TrackRow: React.FC<TrackRowProps> = ({
           onClick={onQueue}
           title="Add to queue"
           aria-label={`Add ${track.title} to queue`}
-          className="hidden sm:inline-flex sm:opacity-0 sm:group-hover:opacity-100 p-1.5 text-[var(--text-secondary)] hover:text-white transition-opacity"
+          className="hidden sm:inline-flex items-center justify-center shrink-0 w-7 h-7 rounded-full sm:opacity-0 sm:group-hover:opacity-100 text-[var(--text-secondary)] hover:text-white hover:bg-white/10 transition-all"
         >
           <ListPlus className="w-3.5 h-3.5" />
         </button>
@@ -292,7 +292,7 @@ const TrackRow: React.FC<TrackRowProps> = ({
             type="button"
             onClick={() => onEdit(track)}
             aria-label={`Edit ${track.title}`}
-            className="hidden sm:inline-flex sm:opacity-0 sm:group-hover:opacity-100 p-1.5 text-[var(--text-secondary)] hover:text-white transition-opacity"
+            className="hidden sm:inline-flex items-center justify-center shrink-0 w-7 h-7 rounded-full sm:opacity-0 sm:group-hover:opacity-100 text-[var(--text-secondary)] hover:text-white hover:bg-white/10 transition-all"
           >
             <Pencil className="w-3.5 h-3.5" />
           </button>
@@ -303,7 +303,7 @@ const TrackRow: React.FC<TrackRowProps> = ({
             type="button"
             onClick={() => onDelete(track)}
             aria-label={`Delete ${track.title}`}
-            className="hidden sm:inline-flex sm:opacity-0 sm:group-hover:opacity-100 p-1.5 text-[var(--text-secondary)] hover:text-rose-400 transition-opacity"
+            className="hidden sm:inline-flex items-center justify-center shrink-0 w-7 h-7 rounded-full sm:opacity-0 sm:group-hover:opacity-100 text-[var(--text-secondary)] hover:text-rose-400 hover:bg-white/10 transition-all"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -316,12 +316,12 @@ const TrackRow: React.FC<TrackRowProps> = ({
             onOpenMenu(rect.left, rect.bottom + 4);
           }}
           aria-label={`More options for ${track.title}`}
-          className="p-1.5 text-[var(--text-secondary)] hover:text-white sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
+          className="w-7 h-7 rounded-full inline-flex items-center justify-center shrink-0 text-[var(--text-secondary)] hover:text-white hover:bg-white/10 sm:opacity-0 sm:group-hover:opacity-100 transition-all"
         >
           <MoreVertical className="w-4 h-4" />
         </button>
 
-        <span className="hidden sm:inline-block font-mono-tabular text-xs text-[var(--text-secondary)] w-10 text-right">
+        <span className="hidden sm:inline-block shrink-0 whitespace-nowrap font-mono-tabular text-xs text-[var(--text-secondary)] w-11 text-right">
           {track.sourceType === 'youtube' && track.durationSec === 0
             ? '--:--'
             : formatDuration(track.durationSec)}
@@ -390,17 +390,19 @@ export const VirtualizedTrackTable: React.FC<VirtualizedTrackTableProps> = ({
       <div
         className={`hidden sm:grid items-center gap-3 px-3 py-2 border-b border-white/10 text-xs font-medium text-[var(--text-secondary)] ${
           selectable
-            ? 'grid-cols-[24px_32px_minmax(0,2fr)_minmax(0,1.2fr)_100px_145px]'
-            : 'grid-cols-[32px_minmax(0,2fr)_minmax(0,1.2fr)_100px_145px]'
+            ? 'grid-cols-[24px_32px_minmax(0,1fr)_84px_240px] md:grid-cols-[24px_32px_minmax(0,1.7fr)_minmax(0,0.85fr)_84px_252px]'
+            : 'grid-cols-[32px_minmax(0,1fr)_84px_240px] md:grid-cols-[32px_minmax(0,1.7fr)_minmax(0,0.85fr)_84px_252px]'
         }`}
       >
         {selectable && <span />}
         <span className="text-center">#</span>
         <span>Title</span>
-        <span>Album</span>
+        <span className="hidden md:block">Album</span>
         <span className="text-right">Source</span>
         <span className="flex justify-end">
-          <Clock className="w-4 h-4" />
+          <span className="w-11 flex justify-end">
+            <Clock className="w-4 h-4" />
+          </span>
         </span>
       </div>
 
