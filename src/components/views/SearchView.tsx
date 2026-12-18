@@ -242,10 +242,13 @@ export const SearchView: React.FC = () => {
       <div className="lg:hidden relative">
         <Search className="w-5 h-5 text-black absolute left-3.5 top-1/2 -translate-y-1/2" />
         <input
-          type="search"
+          type="text"
+          inputMode="search"
+          enterKeyHint="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="What do you want to listen to?"
+          aria-label="Search songs, artists, or YouTube links"
           className="w-full pl-11 pr-10 py-3 rounded-[4px] bg-white text-black text-sm font-semibold placeholder:text-neutral-700 outline-none"
         />
         {query && (

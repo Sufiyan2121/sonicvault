@@ -119,8 +119,15 @@ export async function importSonicVaultBackup(
       tracksAwaitingRelink++;
       return { ...t, isOfflineReady: false };
     }
-    if ((t.sourceType === 'audius' || t.sourceType === 'archive') && !hasLocalBlob) {
-      return { ...t, isOfflineReady: false };
+    if (
+      (t.sourceType === 'audius' || t.sourceType === 'archive' || t.sourceType === 'youtube') &&
+      !hasLocalBlob
+    ) {
+      return {
+        ...t,
+        isOfflineReady: false,
+        fileFormat: t.sourceType === 'youtube' ? 'YT' : t.fileFormat,
+      };
     }
     return { ...t, isOfflineReady: hasLocalBlob || t.isOfflineReady };
   });

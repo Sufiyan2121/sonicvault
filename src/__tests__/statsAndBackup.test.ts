@@ -138,4 +138,37 @@ describe('Phase 7: Mini Wrapped Stats & JSON Backup/Relinking', () => {
       /Unsupported backup/
     );
   });
+
+  it('resets offline YouTube MP3 tracks without local audio blobs back to streaming mode on restore', async () => {
+    await useLibraryStore.getState().upsertTracks([
+      {
+        id: 'yt:Pd1yGW_g2T8',
+        sourceType: 'youtube',
+        sourceId: 'Pd1yGW_g2T8',
+        title: 'Ashke',
+        artist: 'Karan Aujla',
+        album: 'YouTube MP3',
+        genre: 'YouTube',
+        durationSec: 184,
+        fileFormat: 'MP3',
+        bitrateKbps: 192,
+        isOfflineReady: true,
+        isLiked: true,
+        playCount: 2,
+        dateAdded: Date.now(),
+      },
+    ]);
+
+    const backup = await exportSonicVaultBackup();
+    await db.delete();
+    await db.open();
+    resetHydrateForTests();
+    await hydrateApp();
+
+    await importSonicVaultBackup(JSON.stringify(backup), 'replace');
+    const restoredYt = useLibraryStore.getState().tracksById['yt:Pd1yGW_g2T8'];
+    expect(restoredYt?.isOfflineReady).toBe(false);
+    expect(restoredYt?.fileFormat).toBe('YT');
+    expect(restoredYt?.isLiked).toBe(true);
+  });
 });

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -75,6 +75,12 @@ export const SettingsView: React.FC = () => {
   const [restoreMode, setRestoreMode] = useState<'merge' | 'replace'>('merge');
   const [backupNote, setBackupNote] = useState<string | null>(null);
   const backupFileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setYtKeyDraft(settings.youtubeApiKey);
+    setConverterUrlDraft(settings.converterApiUrl ?? '');
+    setRapidKeyDraft(settings.rapidApiKey ?? '');
+  }, [settings.youtubeApiKey, settings.converterApiUrl, settings.rapidApiKey]);
 
   const converterHealth = useConverterStore((s) => s.health);
   const checkingConverter = useConverterStore((s) => s.checkingHealth);

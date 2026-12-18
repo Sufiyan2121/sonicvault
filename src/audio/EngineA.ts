@@ -37,6 +37,7 @@ export class EngineA {
   private muted = false;
   private dspDesired = false;
   private currentSource: EngineATrackSource | null = null;
+  private pendingSeekAbort = new WeakMap<HTMLAudioElement, AbortController>();
 
   private dsp: AudioContextManager;
   private callbacks: EngineACallbacks;
@@ -83,6 +84,16 @@ export class EngineA {
     el.addEventListener('ended', () => {
       if (this.usingFallback || this.activeDeck !== deckIndex || this.crossfading) return;
       this.callbacks.onEnded();
+    });
+
+    el.addEventListener('error', () => {
+      if (
+        !this.usingFallback &&
+        this.activeDeck === deckIndex &&
+        Boolean(el.getAttribute('src'))
+      ) {
+        this.callbacks.onError('Unable to play audio stream or file');
+      }
     });
 
     return el;
@@ -153,6 +164,36 @@ export class EngineA {
     }
     this.crossfading = false;
     this.crossfadeTargetTrackId = null;
+  }
+
+  private scheduleInitialSeek(el: HTMLAudioElement, startPosSec: number): void {
+    this.pendingSeekAbort.get(el)?.abort();
+    this.pendingSeekAbort.delete(el);
+
+    if (startPosSec <= 0) return;
+
+    if (el.readyState >= 1) {
+      const target =
+        Number.isFinite(el.duration) && el.duration > 0
+          ? Math.min(startPosSec, el.duration)
+          : startPosSec;
+      el.currentTime = target;
+      return;
+    }
+
+    const controller = new AbortController();
+    this.pendingSeekAbort.set(el, controller);
+    el.addEventListener(
+      'loadedmetadata',
+      () => {
+        const target =
+          Number.isFinite(el.duration) && el.duration > 0
+            ? Math.min(startPosSec, el.duration)
+            : startPosSec;
+        el.currentTime = target;
+      },
+      { once: true, signal: controller.signal }
+    );
   }
 
   setCrossfadeSec(sec: number): void {
@@ -234,9 +275,7 @@ export class EngineA {
         (el as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = this.preservesPitch;
       }
 
-      if (startPosSec > 0) {
-        el.currentTime = startPosSec;
-      }
+      this.scheduleInitialSeek(el, startPosSec);
 
       try {
         await el.play();
@@ -269,9 +308,7 @@ export class EngineA {
       (this.fallbackAudio as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch =
         this.preservesPitch;
     }
-    if (startPosSec > 0) {
-      this.fallbackAudio.currentTime = startPosSec;
-    }
+    this.scheduleInitialSeek(this.fallbackAudio, startPosSec);
     await this.fallbackAudio.play();
   }
 

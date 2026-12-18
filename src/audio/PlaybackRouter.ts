@@ -148,6 +148,13 @@ class PlaybackRouterController {
       onCanPlay: (dur) => {
         const cur = usePlaybackTimeStore.getState().currentTimeSec;
         usePlaybackTimeStore.getState().setPlaybackTime(cur, dur);
+        const curId = usePlayerStore.getState().currentTrackId;
+        const curTrack = curId ? useLibraryStore.getState().tracksById[curId] : undefined;
+        if (curTrack && curTrack.durationSec === 0 && Number.isFinite(dur) && dur > 0) {
+          void useLibraryStore
+            .getState()
+            .upsertTracks([{ ...curTrack, durationSec: Math.round(dur) }]);
+        }
       },
       onEnded: () => void this.handleTrackEnded(),
       onCrossfadeRequestNext: () => this.prepareCrossfadeNext(),

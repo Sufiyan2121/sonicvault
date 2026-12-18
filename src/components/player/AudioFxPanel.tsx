@@ -47,7 +47,8 @@ export const AudioFxPanel: React.FC = () => {
   const [newPresetName, setNewPresetName] = useState('');
   const [savingOpen, setSavingOpen] = useState(false);
 
-  const isYouTubeActive = currentTrack?.sourceType === 'youtube';
+  const isYouTubeActive =
+    currentTrack?.sourceType === 'youtube' && !currentTrack.isOfflineReady;
   const activePreset = presets.find((p) => p.id === activePresetId);
 
   const handleSavePreset = async (e: React.FormEvent) => {
