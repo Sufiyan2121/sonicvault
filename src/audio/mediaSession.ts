@@ -10,6 +10,20 @@ export interface MediaSessionActions {
   onStop: () => void;
 }
 
+export function activatePlaybackAudioSession(): void {
+  if (typeof navigator === 'undefined') return;
+  const nav = navigator as Navigator & { audioSession?: { type: string } };
+  if (nav.audioSession) {
+    try {
+      if (nav.audioSession.type !== 'playback') {
+        nav.audioSession.type = 'playback';
+      }
+    } catch {
+      // Ignore on browsers where audioSession.type is read-only
+    }
+  }
+}
+
 export function registerMediaSessionHandlers(actions: MediaSessionActions): void {
   if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
 

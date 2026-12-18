@@ -11,6 +11,7 @@ import { AudioContextManager } from './AudioContextManager';
 import { EngineA, type EngineATrackSource } from './EngineA';
 import { EngineB } from './EngineB';
 import {
+  activatePlaybackAudioSession,
   registerMediaSessionHandlers,
   updateMediaSessionMetadata,
   updateMediaSessionPlaybackState,
@@ -143,6 +144,10 @@ class PlaybackRouterController {
   // Sleep timer interval
   private sleepInterval: number | null = null;
 
+  // Pre-resolved next EngineA source to avoid async IndexedDB gaps between songs on mobile
+  private prefetchedNext: { trackId: string; source: EngineATrackSource } | null = null;
+  private prefetchingTrackId: string | null = null;
+
   constructor() {
     this.engineA = new EngineA(this.dsp, {
       onTimeUpdate: (cur, dur, buf) => this.handleTimeTick(cur, dur, buf),
@@ -201,6 +206,8 @@ class PlaybackRouterController {
   init(): void {
     if (this.initialized) return;
     this.initialized = true;
+
+    activatePlaybackAudioSession();
 
     registerMediaSessionHandlers({
       onPlay: () => void this.resume(),
@@ -350,21 +357,80 @@ class PlaybackRouterController {
       return;
     }
 
-    const track = useLibraryStore.getState().tracksById[this.sessionTrackId];
-    const sourceType = track?.sourceType ?? 'local';
-    await repos.history.add({
-      trackId: this.sessionTrackId,
-      startedAt: this.sessionStartMs,
-      listenedSec: Math.round(this.sessionAccumulatedSec),
-      completed: this.sessionCountedPlay,
-      sourceType,
-    });
-    notifyLocalDataChanged();
+    const trackIdToFlush = this.sessionTrackId;
+    const startedAtToFlush = this.sessionStartMs;
+    const listenedSecToFlush = Math.round(this.sessionAccumulatedSec);
+    const completedToFlush = this.sessionCountedPlay;
 
     this.sessionTrackId = null;
     this.sessionAccumulatedSec = 0;
     this.lastTickWallMs = 0;
     this.sessionCountedPlay = false;
+
+    const track = useLibraryStore.getState().tracksById[trackIdToFlush];
+    const sourceType = track?.sourceType ?? 'local';
+    await repos.history.add({
+      trackId: trackIdToFlush,
+      startedAt: startedAtToFlush,
+      listenedSec: listenedSecToFlush,
+      completed: completedToFlush,
+      sourceType,
+    });
+    notifyLocalDataChanged();
+  }
+
+  private clearPrefetchedNext(keepTrackId?: string): void {
+    if (!this.prefetchedNext) return;
+    if (keepTrackId && this.prefetchedNext.trackId === keepTrackId) return;
+    if (this.prefetchedNext.source.isBlobUrl) {
+      URL.revokeObjectURL(this.prefetchedNext.source.url);
+    }
+    this.prefetchedNext = null;
+  }
+
+  private consumePrefetchedNext(trackId: string): EngineATrackSource | null {
+    if (!this.prefetchedNext || this.prefetchedNext.trackId !== trackId) {
+      return null;
+    }
+    const source = this.prefetchedNext.source;
+    this.prefetchedNext = null;
+    return source;
+  }
+
+  private async prefetchNextTrackSource(): Promise<void> {
+    const player = usePlayerStore.getState();
+    const step = computeNextTrackStep({
+      priorityQueueIds: player.priorityQueueIds,
+      activeQueueIds: player.activeQueueIds,
+      currentIndex: player.currentIndex,
+      currentTrackId: player.currentTrackId,
+      repeatMode: player.repeatMode,
+      manualSkip: false,
+    });
+    const nextId = step.trackId;
+    if (!nextId || nextId === player.currentTrackId) return;
+    if (this.prefetchedNext?.trackId === nextId || this.prefetchingTrackId === nextId) return;
+
+    const nextTrack = useLibraryStore.getState().tracksById[nextId];
+    if (!nextTrack || (nextTrack.sourceType === 'youtube' && !nextTrack.isOfflineReady)) {
+      return;
+    }
+
+    this.prefetchingTrackId = nextId;
+    try {
+      const source = await this.resolveEngineASource(nextTrack);
+      const stillCurrent = usePlayerStore.getState().currentTrackId === player.currentTrackId;
+      if (!source || !stillCurrent) {
+        if (source?.isBlobUrl) URL.revokeObjectURL(source.url);
+        return;
+      }
+      this.clearPrefetchedNext(nextId);
+      this.prefetchedNext = { trackId: nextId, source };
+    } finally {
+      if (this.prefetchingTrackId === nextId) {
+        this.prefetchingTrackId = null;
+      }
+    }
   }
 
   private async resolveEngineASource(track: Track): Promise<EngineATrackSource | null> {
@@ -449,10 +515,11 @@ class PlaybackRouterController {
 
   async playTrackById(trackId: string, startPosSec = 0): Promise<void> {
     this.init();
+    activatePlaybackAudioSession();
     const track = useLibraryStore.getState().tracksById[trackId];
     if (!track) return;
 
-    await this.flushListeningSession();
+    void this.flushListeningSession();
     this.sessionTrackId = track.id;
     this.sessionStartMs = Date.now();
     this.sessionAccumulatedSec = 0;
@@ -463,6 +530,7 @@ class PlaybackRouterController {
     usePlaybackTimeStore.getState().setPlaybackTime(startPosSec, track.durationSec, 0);
 
     if (track.sourceType === 'youtube' && !track.isOfflineReady) {
+      this.clearPrefetchedNext();
       this.dsp.setActivePlayback(false);
       if (this.activeEngine === 'engineA') {
         this.engineA.pause();
@@ -473,6 +541,7 @@ class PlaybackRouterController {
         await this.engineB.loadAndPlay(track.sourceId, startPosSec);
         usePlayerStore.getState().setStatus('playing');
         updateMediaSessionPlaybackState('playing');
+        void this.prefetchNextTrackSource();
       } catch {
         usePlayerStore.getState().setStatus('error');
         useToastStore.getState().pushToast('Failed to load YouTube track', 'error');
@@ -485,7 +554,9 @@ class PlaybackRouterController {
       this.engineB.stop();
     }
 
-    const source = await this.resolveEngineASource(track);
+    const prefetched = this.consumePrefetchedNext(track.id);
+    this.clearPrefetchedNext();
+    const source = prefetched ?? (await this.resolveEngineASource(track));
     if (!source) {
       usePlayerStore.getState().setStatus('error');
       useToastStore
@@ -515,6 +586,7 @@ class PlaybackRouterController {
       await this.engineA.loadAndPlay(source, startPosSec);
       usePlayerStore.getState().setStatus('playing');
       updateMediaSessionPlaybackState('playing');
+      void this.prefetchNextTrackSource();
     } catch {
       this.dsp.setActivePlayback(false);
       usePlayerStore.getState().setStatus('error');
@@ -553,6 +625,7 @@ class PlaybackRouterController {
   }
 
   async resume(): Promise<void> {
+    activatePlaybackAudioSession();
     const player = usePlayerStore.getState();
     if (!player.currentTrackId) return;
 
@@ -590,6 +663,7 @@ class PlaybackRouterController {
   }
 
   stop(): void {
+    this.clearPrefetchedNext();
     this.dsp.setActivePlayback(false);
     this.engineA.stopAll();
     this.engineB.stop();
@@ -624,6 +698,9 @@ class PlaybackRouterController {
   }
 
   private async handleTrackEnded(): Promise<void> {
+    if (this.engineA.isDspActive()) {
+      void this.dsp.resumeIfNeeded();
+    }
     const fx = useAudioFxStore.getState();
     if (fx.sleepTimer.active && fx.sleepTimer.mode === 'end_of_track') {
       this.pause();

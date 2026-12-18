@@ -38,6 +38,9 @@ export class EngineA {
   private dspDesired = false;
   private currentSource: EngineATrackSource | null = null;
   private pendingSeekAbort = new WeakMap<HTMLAudioElement, AbortController>();
+  private userPaused = false;
+  private recoveryAttempts = 0;
+  private stallRecoveryTimer: number | null = null;
 
   private dsp: AudioContextManager;
   private callbacks: EngineACallbacks;
@@ -77,12 +80,21 @@ export class EngineA {
 
     el.addEventListener('playing', () => {
       if (!this.usingFallback && this.activeDeck === deckIndex) {
+        this.clearStallRecovery();
+        this.recoveryAttempts = 0;
         this.callbacks.onBuffering(false);
+      }
+    });
+
+    el.addEventListener('stalled', () => {
+      if (!this.usingFallback && this.activeDeck === deckIndex) {
+        this.scheduleStallRecovery(el);
       }
     });
 
     el.addEventListener('ended', () => {
       if (this.usingFallback || this.activeDeck !== deckIndex || this.crossfading) return;
+      this.clearStallRecovery();
       this.callbacks.onEnded();
     });
 
@@ -92,6 +104,11 @@ export class EngineA {
         this.activeDeck === deckIndex &&
         Boolean(el.getAttribute('src'))
       ) {
+        if (this.currentSource?.isRemoteStream && this.recoveryAttempts < 2) {
+          this.scheduleStallRecovery(el, 400);
+          return;
+        }
+        this.clearStallRecovery();
         this.callbacks.onError('Unable to play audio stream or file');
       }
     });
@@ -120,20 +137,63 @@ export class EngineA {
     });
 
     el.addEventListener('playing', () => {
-      if (this.usingFallback) this.callbacks.onBuffering(false);
+      if (this.usingFallback) {
+        this.clearStallRecovery();
+        this.recoveryAttempts = 0;
+        this.callbacks.onBuffering(false);
+      }
+    });
+
+    el.addEventListener('stalled', () => {
+      if (this.usingFallback) {
+        this.scheduleStallRecovery(el);
+      }
     });
 
     el.addEventListener('ended', () => {
-      if (this.usingFallback) this.callbacks.onEnded();
+      if (this.usingFallback) {
+        this.clearStallRecovery();
+        this.callbacks.onEnded();
+      }
     });
 
     el.addEventListener('error', () => {
-      if (this.usingFallback) {
+      if (this.usingFallback && Boolean(el.getAttribute('src'))) {
+        if (this.currentSource?.isRemoteStream && this.recoveryAttempts < 2) {
+          this.scheduleStallRecovery(el, 400);
+          return;
+        }
+        this.clearStallRecovery();
         this.callbacks.onError('Unable to play audio stream or file');
       }
     });
 
     return el;
+  }
+
+  private clearStallRecovery(): void {
+    if (this.stallRecoveryTimer !== null) {
+      window.clearTimeout(this.stallRecoveryTimer);
+      this.stallRecoveryTimer = null;
+    }
+  }
+
+  private scheduleStallRecovery(el: HTMLAudioElement, delayMs = 1500): void {
+    if (this.userPaused || this.recoveryAttempts >= 2 || !el.getAttribute('src')) return;
+    if (this.stallRecoveryTimer !== null) return;
+
+    this.stallRecoveryTimer = window.setTimeout(() => {
+      this.stallRecoveryTimer = null;
+      if (this.userPaused || el.ended || !el.getAttribute('src')) return;
+      if (!el.paused && el.readyState >= 3) return;
+
+      this.recoveryAttempts += 1;
+      const resumeSec = Number.isFinite(el.currentTime) ? el.currentTime : 0;
+      this.callbacks.onBuffering(true);
+      this.scheduleInitialSeek(el, resumeSec);
+      el.load();
+      void el.play().catch(() => undefined);
+    }, delayMs);
   }
 
   private computeBufferedPct(el: HTMLAudioElement, duration: number): number {
@@ -236,27 +296,37 @@ export class EngineA {
 
   async loadAndPlay(source: EngineATrackSource, startPosSec = 0): Promise<void> {
     this.cancelCrossfade();
-    this.stopFallback();
+    this.clearStallRecovery();
+    this.userPaused = false;
+    this.recoveryAttempts = 0;
     this.currentSource = source;
 
     const deckIdx = this.activeDeck;
     const otherIdx: 0 | 1 = deckIdx === 0 ? 1 : 0;
 
     // Reset inactive deck cleanly
-    this.decks[otherIdx].pause();
-    this.decks[otherIdx].removeAttribute('src');
+    if (this.decks[otherIdx].getAttribute('src')) {
+      this.decks[otherIdx].pause();
+      this.decks[otherIdx].removeAttribute('src');
+    }
     this.revokeDeckUrl(otherIdx);
 
-    const el = this.decks[deckIdx];
-    el.pause();
-    this.revokeDeckUrl(deckIdx);
-
     // Use native hardware <audio> pipeline when EQ/Vibe/Speed/Crossfade are all off
-    // so mobile streams play crystal-clear without Web Audio buffer crackling.
+    // so mobile streams play crystal-clear without dropping OS audio focus.
     if (!this.dspDesired) {
+      if (this.decks[deckIdx].getAttribute('src')) {
+        this.decks[deckIdx].pause();
+        this.decks[deckIdx].removeAttribute('src');
+      }
+      this.revokeDeckUrl(deckIdx);
       await this.playViaFallback(source, startPosSec);
       return;
     }
+
+    this.stopFallback();
+
+    const el = this.decks[deckIdx];
+    this.revokeDeckUrl(deckIdx);
 
     const connected = this.dsp.connectAudioElement(el, deckIdx);
     this.dsp.setDeckGain(deckIdx, 1);
@@ -396,14 +466,19 @@ export class EngineA {
   }
 
   async resume(): Promise<void> {
+    this.userPaused = false;
+    this.clearStallRecovery();
     if (!this.usingFallback) {
       this.dsp.ensureInitialized();
+      await this.dsp.resumeIfNeeded();
     }
     const el = this.usingFallback ? this.fallbackAudio : this.decks[this.activeDeck];
     await el.play();
   }
 
   pause(): void {
+    this.userPaused = true;
+    this.clearStallRecovery();
     this.cancelCrossfade();
     if (this.usingFallback) {
       this.fallbackAudio.pause();
@@ -413,6 +488,8 @@ export class EngineA {
   }
 
   stopAll(): void {
+    this.userPaused = true;
+    this.clearStallRecovery();
     this.cancelCrossfade();
     this.currentSource = null;
     this.decks[0].pause();
