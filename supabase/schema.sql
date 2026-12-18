@@ -50,6 +50,15 @@ create index if not exists idx_sv_playlists_user_updated on public.sv_playlists 
 create index if not exists idx_sv_history_user_started on public.sv_listening_history (user_id, started_at desc);
 
 -- Strict Row-Level Security: each user can only read/write their own rows.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on table
+  public.sv_user_settings,
+  public.sv_eq_presets,
+  public.sv_playlists,
+  public.sv_tracks,
+  public.sv_listening_history
+to authenticated;
+
 alter table public.sv_user_settings enable row level security;
 alter table public.sv_eq_presets enable row level security;
 alter table public.sv_playlists enable row level security;
@@ -58,20 +67,20 @@ alter table public.sv_listening_history enable row level security;
 
 drop policy if exists "sv_user_settings_owner" on public.sv_user_settings;
 create policy "sv_user_settings_owner" on public.sv_user_settings
-  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 drop policy if exists "sv_eq_presets_owner" on public.sv_eq_presets;
 create policy "sv_eq_presets_owner" on public.sv_eq_presets
-  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 drop policy if exists "sv_playlists_owner" on public.sv_playlists;
 create policy "sv_playlists_owner" on public.sv_playlists
-  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 drop policy if exists "sv_tracks_owner" on public.sv_tracks;
 create policy "sv_tracks_owner" on public.sv_tracks
-  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 drop policy if exists "sv_listening_history_owner" on public.sv_listening_history;
 create policy "sv_listening_history_owner" on public.sv_listening_history
-  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
