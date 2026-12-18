@@ -5,7 +5,7 @@ import { useLibraryStore } from '../stores/useLibraryStore';
 import { useSettingsStore } from '../stores/useSettingsStore';
 import { useToastStore } from '../stores/useToastStore';
 import type { Track } from '../types/music';
-import { invalidateCachedArtworkUrl } from '../utils/artworkCache';
+import { invalidateCachedArtworkUrl, normalizeArtworkUrl } from '../utils/artworkCache';
 import { processEmbeddedArtwork } from '../utils/artworkColor';
 import { getYouTubeWatchUrl, parseYouTubeInput } from './youtubeService';
 
@@ -212,7 +212,9 @@ export async function searchYouTubeViaConverter(
       album: existing?.album ?? 'YouTube Search',
       genre: existing?.genre ?? 'YouTube',
       durationSec: entry.durationSec || existing?.durationSec || 0,
-      artworkUrl: entry.artworkUrl || `https://i.ytimg.com/vi/${entry.videoId}/hqdefault.jpg`,
+      artworkUrl:
+        normalizeArtworkUrl(entry.artworkUrl) ||
+        `https://i.ytimg.com/vi/${entry.videoId}/mqdefault.jpg`,
       fileFormat: existing?.isOfflineReady ? existing.fileFormat || 'MP3' : 'YT',
       bitrateKbps: existing?.bitrateKbps,
       isOfflineReady: existing?.isOfflineReady ?? false,
@@ -345,7 +347,8 @@ async function fetchYouTubeOembedMeta(
   let title = existing?.title ?? `YouTube Track (${videoId})`;
   let artist = existing?.artist ?? 'YouTube';
   const artworkUrl =
-    existing?.artworkUrl || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+    normalizeArtworkUrl(existing?.artworkUrl) ||
+    `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`;
 
   if (!existing || existing.title.startsWith('YouTube Track (')) {
     try {
@@ -511,7 +514,7 @@ async function convertViaRapidApi(params: {
     8,
     existing?.title ?? `YouTube Track (${videoId})`,
     existing?.artist ?? 'YouTube',
-    existing?.artworkUrl ?? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
+    normalizeArtworkUrl(existing?.artworkUrl) ?? `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`
   );
 
   const meta = await fetchYouTubeOembedMeta(videoId, existing, signal);
@@ -737,7 +740,9 @@ export async function convertYouTubeToVault(params: {
   const headerDur = Number(fileRes.headers.get('X-Track-Duration') || 0);
   const durationSec = headerDur > 0 ? headerDur : completedJob.durationSec || existing?.durationSec || 0;
   const artworkUrl =
-    completedJob.artworkUrl || existing?.artworkUrl || `https://i.ytimg.com/vi/${parsed.videoId}/hqdefault.jpg`;
+    normalizeArtworkUrl(completedJob.artworkUrl) ||
+    normalizeArtworkUrl(existing?.artworkUrl) ||
+    `https://i.ytimg.com/vi/${parsed.videoId}/mqdefault.jpg`;
 
   const savedTrack = await saveMp3BlobToVault({
     videoId: parsed.videoId,

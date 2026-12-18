@@ -91,7 +91,7 @@ export async function createYouTubeTrackFromUrl(rawUrl: string): Promise<Track |
   const existing = useLibraryStore.getState().tracksById[`yt:${videoId}`];
   let title = existing?.title ?? `YouTube Track (${videoId})`;
   let artist = existing?.artist ?? 'YouTube';
-  const artworkUrl = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+  const artworkUrl = `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`;
 
   try {
     const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(
@@ -175,9 +175,8 @@ export async function searchYouTubeWithKey(
         genre: 'YouTube',
         durationSec: existing?.durationSec ?? 0,
         artworkUrl:
-          item.snippet?.thumbnails?.high?.url ||
           item.snippet?.thumbnails?.medium?.url ||
-          `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+          `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
         fileFormat: 'YT',
         isOfflineReady: false,
         isLiked: existing?.isLiked ?? false,

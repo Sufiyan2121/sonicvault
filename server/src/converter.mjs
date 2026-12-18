@@ -144,9 +144,7 @@ export async function searchYouTubeCatalog(
     .map((entry) => {
       const videoId = typeof entry?.id === 'string' ? entry.id : null;
       if (!videoId || !/^[a-zA-Z0-9_-]{11}$/.test(videoId)) return null;
-      const thumbs = Array.isArray(entry.thumbnails) ? entry.thumbnails : [];
-      const bestThumb =
-        thumbs[thumbs.length - 1]?.url || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+      const bestThumb = `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`;
       return {
         videoId,
         title: typeof entry.title === 'string' ? entry.title.trim() : `YouTube Track (${videoId})`,
@@ -217,7 +215,7 @@ export class ConverterJobManager {
       title: `YouTube Track (${parsed.videoId})`,
       artist: 'YouTube',
       durationSec: 0,
-      artworkUrl: `https://i.ytimg.com/vi/${parsed.videoId}/hqdefault.jpg`,
+      artworkUrl: `https://i.ytimg.com/vi/${parsed.videoId}/mqdefault.jpg`,
       error: null,
       cancelled: false,
       childProcess: null,

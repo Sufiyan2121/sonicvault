@@ -6,6 +6,7 @@ import { usePlayerStore } from '../stores/usePlayerStore';
 import { useSettingsStore } from '../stores/useSettingsStore';
 import { useUiStore } from '../stores/useUiStore';
 import { useAuthStore } from '../stores/useAuthStore';
+import { normalizeArtworkUrl } from '../utils/artworkCache';
 
 let bootstrapPromise: Promise<void> | null = null;
 
@@ -27,9 +28,18 @@ export function hydrateApp(): Promise<void> {
       ? { ...DEFAULT_APP_SETTINGS, ...settings }
       : DEFAULT_APP_SETTINGS;
 
+    const normalizedTracks = tracks.map((t) => {
+      const cleanArt = normalizeArtworkUrl(t.artworkUrl);
+      return cleanArt && cleanArt !== t.artworkUrl ? { ...t, artworkUrl: cleanArt } : t;
+    });
+    const upgradedTracks = normalizedTracks.filter((t, i) => t !== tracks[i]);
+    if (upgradedTracks.length > 0) {
+      void repos.tracks.bulkUpsert(upgradedTracks);
+    }
+
     await useSettingsStore.getState().hydrateSettings(resolvedSettings);
     useAudioFxStore.getState().hydrateAudioFx(presets, resolvedSettings);
-    useLibraryStore.getState().hydrateLibrary(tracks, playlists);
+    useLibraryStore.getState().hydrateLibrary(normalizedTracks, playlists);
     usePlayerStore.getState().hydrateFromSession(session, resolvedSettings.defaultVolume);
 
     // Sync UI shell preferences with persisted settings

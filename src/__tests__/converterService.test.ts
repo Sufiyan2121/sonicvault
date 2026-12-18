@@ -10,6 +10,7 @@ import {
 } from '../services/converterService';
 import { useLibraryStore } from '../stores/useLibraryStore';
 import { useSettingsStore } from '../stores/useSettingsStore';
+import { normalizeArtworkUrl } from '../utils/artworkCache';
 
 describe('YouTube-to-MP3 Converter Service', () => {
   beforeEach(async () => {
@@ -230,5 +231,17 @@ describe('YouTube-to-MP3 Converter Service', () => {
 
     const storedAudio = await db.audio_blobs.get('yt:Pd1yGW_g2T8');
     expect(storedAudio?.byteSize).toBe(mp3Bytes.byteLength);
+  });
+
+  it('normalizes 4:3 letterboxed YouTube thumbnails to 16:9 bar-free mqdefault thumbnails', () => {
+    expect(normalizeArtworkUrl('https://i.ytimg.com/vi/Pd1yGW_g2T8/hqdefault.jpg')).toBe(
+      'https://i.ytimg.com/vi/Pd1yGW_g2T8/mqdefault.jpg'
+    );
+    expect(
+      normalizeArtworkUrl('https://i.ytimg.com/vi_webp/Pd1yGW_g2T8/sddefault.webp?sqp=123')
+    ).toBe('https://i.ytimg.com/vi/Pd1yGW_g2T8/mqdefault.jpg');
+    expect(normalizeArtworkUrl('https://example.com/album-cover.jpg')).toBe(
+      'https://example.com/album-cover.jpg'
+    );
   });
 });

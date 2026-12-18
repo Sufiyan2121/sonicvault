@@ -20,6 +20,7 @@ import { useLibraryStore } from '../../stores/useLibraryStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useUiStore } from '../../stores/useUiStore';
 import type { Track } from '../../types/music';
+import { normalizeArtworkUrl } from '../../utils/artworkCache';
 import { buildCrossSourceLinks, findLinkedTracks } from '../../utils/trackMatching';
 import { MobileHeader } from '../layout/MobileHeader';
 import { AddYoutubeModal } from '../library/AddYoutubeModal';
@@ -370,7 +371,11 @@ export const SearchView: React.FC = () => {
 
                     <div className="w-24 h-24 rounded-md bg-[#282828] flex items-center justify-center overflow-hidden">
                       {topTrack.artworkUrl ? (
-                        <img src={topTrack.artworkUrl} alt="" className="w-full h-full object-cover" />
+                        <img
+                          src={normalizeArtworkUrl(topTrack.artworkUrl)}
+                          alt=""
+                          className="w-full h-full object-cover"
+                        />
                       ) : (
                         <Disc3 className="w-12 h-12 text-[var(--accent)]" />
                       )}
@@ -538,7 +543,7 @@ export const SearchView: React.FC = () => {
                   >
                     {art && (
                       <img
-                        src={art}
+                        src={normalizeArtworkUrl(art)}
                         alt=""
                         loading="lazy"
                         className="absolute inset-0 w-full h-full object-cover opacity-80 group-hover:scale-105 transition-transform duration-300"
@@ -572,7 +577,12 @@ export const SearchView: React.FC = () => {
                     </span>
                     <div className="absolute -right-3 -bottom-2 w-16 h-16 sm:w-20 sm:h-20 rounded bg-black/30 rotate-[25deg] shadow-2xl border border-white/15 overflow-hidden flex items-center justify-center">
                       {art ? (
-                        <img src={art} alt="" loading="lazy" className="w-full h-full object-cover" />
+                        <img
+                          src={normalizeArtworkUrl(art)}
+                          alt=""
+                          loading="lazy"
+                          className="w-full h-full object-cover"
+                        />
                       ) : (
                         <Disc3 className="w-8 h-8 text-white/40" />
                       )}

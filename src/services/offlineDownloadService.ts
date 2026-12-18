@@ -5,7 +5,7 @@ import { useLibraryStore } from '../stores/useLibraryStore';
 import { useSettingsStore } from '../stores/useSettingsStore';
 import { useToastStore } from '../stores/useToastStore';
 import type { Track } from '../types/music';
-import { invalidateCachedArtworkUrl } from '../utils/artworkCache';
+import { invalidateCachedArtworkUrl, normalizeArtworkUrl } from '../utils/artworkCache';
 import { processEmbeddedArtwork } from '../utils/artworkColor';
 
 /**
@@ -25,9 +25,10 @@ export async function downloadTrackForOffline(track: Track): Promise<boolean> {
     const now = Date.now();
 
     let dominantColor = track.dominantColor;
-    if (track.artworkUrl) {
+    const remoteArtUrl = normalizeArtworkUrl(track.artworkUrl);
+    if (remoteArtUrl) {
       try {
-        const artRes = await fetch(track.artworkUrl);
+        const artRes = await fetch(remoteArtUrl);
         if (artRes.ok) {
           const artBuf = new Uint8Array(await artRes.arrayBuffer());
           const processed = await processEmbeddedArtwork(

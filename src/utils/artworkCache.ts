@@ -5,6 +5,22 @@ const MAX_CACHE_ENTRIES = 600;
 const artworkUrlCache = new Map<string, string>();
 const missingArtworkSet = new Set<string>();
 
+const YT_LETTERBOX_THUMB_RE =
+  /^https?:\/\/(?:i\d?\.ytimg\.com|img\.youtube\.com)\/vi(?:_webp)?\/([^/?#]+)\/(?:hqdefault|sddefault|default|0)\.(?:jpg|jpeg|webp)(?:\?.*)?$/i;
+
+/**
+ * Rewrites 4:3 letterboxed YouTube thumbnail URLs (hqdefault/sddefault/default/0)
+ * to 16:9 bar-free mqdefault.jpg so square object-cover containers fill completely.
+ */
+export function normalizeArtworkUrl(url?: string): string | undefined {
+  if (!url) return url;
+  const match = url.match(YT_LETTERBOX_THUMB_RE);
+  if (match) {
+    return `https://i.ytimg.com/vi/${match[1]}/mqdefault.jpg`;
+  }
+  return url;
+}
+
 export function invalidateCachedArtworkUrl(trackId: string): void {
   missingArtworkSet.delete(trackId);
   const existing = artworkUrlCache.get(trackId);
@@ -23,14 +39,15 @@ export function clearArtworkUrlCache(): void {
 }
 
 export function useTrackArtworkUrl(trackId: string | null, remoteArtworkUrl?: string): string | null {
+  const cleanRemoteUrl = normalizeArtworkUrl(remoteArtworkUrl) ?? null;
   const [url, setUrl] = useState<string | null>(() => {
-    if (!trackId) return remoteArtworkUrl ?? null;
-    return artworkUrlCache.get(trackId) ?? remoteArtworkUrl ?? null;
+    if (!trackId) return cleanRemoteUrl;
+    return artworkUrlCache.get(trackId) ?? cleanRemoteUrl;
   });
 
   useEffect(() => {
     if (!trackId) {
-      setUrl(remoteArtworkUrl ?? null);
+      setUrl(cleanRemoteUrl);
       return;
     }
 
@@ -41,7 +58,7 @@ export function useTrackArtworkUrl(trackId: string | null, remoteArtworkUrl?: st
     }
 
     if (missingArtworkSet.has(trackId)) {
-      setUrl(remoteArtworkUrl ?? null);
+      setUrl(cleanRemoteUrl);
       return;
     }
 
@@ -50,7 +67,7 @@ export function useTrackArtworkUrl(trackId: string | null, remoteArtworkUrl?: st
       if (cancelled) return;
       if (!record) {
         missingArtworkSet.add(trackId);
-        setUrl(remoteArtworkUrl ?? null);
+        setUrl(cleanRemoteUrl);
         return;
       }
 
@@ -69,7 +86,7 @@ export function useTrackArtworkUrl(trackId: string | null, remoteArtworkUrl?: st
     return () => {
       cancelled = true;
     };
-  }, [trackId, remoteArtworkUrl]);
+  }, [trackId, cleanRemoteUrl]);
 
   return url;
 }
