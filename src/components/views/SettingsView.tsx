@@ -488,16 +488,20 @@ export const SettingsView: React.FC = () => {
           <button
             type="button"
             role="switch"
-            aria-checked={settings.smartShuffleEnabled}
+            aria-checked={settings.autoPlaySimilarVibe ?? true}
             aria-label="Toggle Auto-Queue Same Vibe"
-            onClick={() => void updateSettings({ smartShuffleEnabled: !settings.smartShuffleEnabled })}
+            onClick={() =>
+              void updateSettings({
+                autoPlaySimilarVibe: !(settings.autoPlaySimilarVibe ?? true),
+              })
+            }
             className={`w-11 h-6 rounded-full transition-colors p-0.5 shrink-0 ${
-              settings.smartShuffleEnabled ? 'bg-[var(--accent)]' : 'bg-[#4d4d4d]'
+              (settings.autoPlaySimilarVibe ?? true) ? 'bg-[var(--accent)]' : 'bg-[#4d4d4d]'
             }`}
           >
             <span
               className={`block w-5 h-5 rounded-full bg-white transition-transform ${
-                settings.smartShuffleEnabled ? 'translate-x-5' : 'translate-x-0'
+                (settings.autoPlaySimilarVibe ?? true) ? 'translate-x-5' : 'translate-x-0'
               }`}
             />
           </button>

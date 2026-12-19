@@ -87,6 +87,7 @@ export function sanitizeSettingsForCloud(settings: AppSettings): Partial<AppSett
     activeEqPresetId: settings.activeEqPresetId,
     eqBypassed: settings.eqBypassed,
     smartShuffleEnabled: settings.smartShuffleEnabled,
+    autoPlaySimilarVibe: settings.autoPlaySimilarVibe ?? true,
     autoCacheLyrics: settings.autoCacheLyrics,
     visualizerStyle: settings.visualizerStyle,
     sidebarWidthPx: settings.sidebarWidthPx,

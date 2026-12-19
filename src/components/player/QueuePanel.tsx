@@ -101,7 +101,7 @@ export const QueuePanel: React.FC = () => {
   const removeFromPriorityQueue = usePlayerStore((s) => s.removeFromPriorityQueue);
   const reorderPriorityQueue = usePlayerStore((s) => s.reorderPriorityQueue);
   const clearQueue = usePlayerStore((s) => s.clearQueue);
-  const autoVibeEnabled = useSettingsStore((s) => s.settings.smartShuffleEnabled);
+  const autoVibeEnabled = useSettingsStore((s) => s.settings.autoPlaySimilarVibe ?? true);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
 
   const tracksById = useLibraryStore((s) => s.tracksById);
@@ -157,7 +157,7 @@ export const QueuePanel: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => void updateSettings({ smartShuffleEnabled: !autoVibeEnabled })}
+          onClick={() => void updateSettings({ autoPlaySimilarVibe: !autoVibeEnabled })}
           title="Automatically queue same-vibe & similar artist songs next"
           aria-pressed={autoVibeEnabled}
           className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${

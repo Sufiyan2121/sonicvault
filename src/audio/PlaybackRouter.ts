@@ -150,6 +150,7 @@ class PlaybackRouterController {
   private prefetchedNext: { trackId: string; source: EngineATrackSource } | null = null;
   private prefetchingTrackId: string | null = null;
   private vibeFetchInFlightForTrackId: string | null = null;
+  private vibeFetchPromise: Promise<Track[]> | null = null;
 
   constructor() {
     this.engineA = new EngineA(this.dsp, {
@@ -437,19 +438,19 @@ class PlaybackRouterController {
   }
 
   private maybeFillSameVibeQueue(seedTrack: Track): Promise<Track[]> {
-    const enabled = useSettingsStore.getState().settings.smartShuffleEnabled;
+    const enabled = useSettingsStore.getState().settings.autoPlaySimilarVibe ?? true;
     if (!enabled) return Promise.resolve([]);
 
     const player = usePlayerStore.getState();
-    if (player.repeatMode !== 'off') return Promise.resolve([]);
+    if (player.repeatMode === 'one') return Promise.resolve([]);
 
     const hasUpcoming =
       player.priorityQueueIds.length > 0 ||
       (player.currentIndex >= 0 && player.currentIndex < player.activeQueueIds.length - 1);
     if (hasUpcoming) return Promise.resolve([]);
 
-    if (this.vibeFetchInFlightForTrackId === seedTrack.id) {
-      return Promise.resolve([]);
+    if (this.vibeFetchInFlightForTrackId === seedTrack.id && this.vibeFetchPromise) {
+      return this.vibeFetchPromise;
     }
 
     this.vibeFetchInFlightForTrackId = seedTrack.id;
@@ -459,7 +460,7 @@ class PlaybackRouterController {
       ...player.priorityQueueIds,
     ]);
 
-    return fetchSameVibeRecommendations(seedTrack, excludeIds, 5)
+    const promise = fetchSameVibeRecommendations(seedTrack, excludeIds, 5)
       .then((recs) => {
         if (recs.length === 0) return recs;
         const latestPlayer = usePlayerStore.getState();
@@ -472,8 +473,12 @@ class PlaybackRouterController {
       .finally(() => {
         if (this.vibeFetchInFlightForTrackId === seedTrack.id) {
           this.vibeFetchInFlightForTrackId = null;
+          this.vibeFetchPromise = null;
         }
       });
+
+    this.vibeFetchPromise = promise;
+    return promise;
   }
 
   private async resolveEngineASource(track: Track): Promise<EngineATrackSource | null> {
@@ -767,7 +772,13 @@ class PlaybackRouterController {
       manualSkip,
     });
 
-    if (!step.trackId && !manualSkip && player.currentTrackId) {
+    const singleTrackLoopingWithAll =
+      !manualSkip &&
+      player.repeatMode === 'all' &&
+      player.priorityQueueIds.length === 0 &&
+      player.activeQueueIds.length <= 1;
+
+    if ((!step.trackId || singleTrackLoopingWithAll) && !manualSkip && player.currentTrackId) {
       const currentTrack = useLibraryStore.getState().tracksById[player.currentTrackId];
       if (currentTrack) {
         await this.maybeFillSameVibeQueue(currentTrack);

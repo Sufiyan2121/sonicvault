@@ -10,8 +10,11 @@ import {
   parseLrcTimestamps,
 } from '../utils/lrcParser';
 import { usePlayerStore } from '../stores/usePlayerStore';
+import { useSettingsStore } from '../stores/useSettingsStore';
 import {
+  fetchSameVibeRecommendations,
   interleaveSmartRecommendations,
+  isRecordLabelChannel,
   selectSameVibeCandidates,
 } from '../utils/smartShuffle';
 
@@ -168,5 +171,131 @@ describe('Phase 6: LRC Parser, Synced Lyrics Cache & Smart Shuffle', () => {
     usePlayerStore.getState().appendAutoRecommendations(picks.map((p) => p.id));
     expect(usePlayerStore.getState().activeQueueIds).toEqual(['yt:ashke', 'yt:softly', 'audius:9']);
     expect(usePlayerStore.getState().smartRecommendedIds).toEqual(['yt:softly', 'audius:9']);
+  });
+
+  it('ignores record label channels, skips jukeboxes, and resolves Bollywood genre via catalog + YouTube', async () => {
+    expect(isRecordLabelChannel('Zee Music Company')).toBe(true);
+    expect(isRecordLabelChannel('T-Series')).toBe(true);
+    expect(isRecordLabelChannel('Arijit Singh')).toBe(false);
+
+    await useSettingsStore.getState().updateSettings({
+      converterApiUrl: 'https://sonicvault-converter.onrender.com',
+    });
+
+    const seed: Track = {
+      id: 'yt:lpdRqn6xwiM',
+      sourceType: 'youtube',
+      sourceId: 'lpdRqn6xwiM',
+      title: 'Zaalima | Raees | Shah Rukh Khan | Arijit Singh & Harshdeep Kaur',
+      artist: 'Zee Music Company',
+      album: 'YouTube Search',
+      genre: 'YouTube',
+      durationSec: 172,
+      isOfflineReady: false,
+      isLiked: false,
+      playCount: 1,
+      dateAdded: Date.now(),
+    };
+
+    const jukebox: Track = {
+      ...seed,
+      id: 'yt:jukebox123',
+      sourceId: 'jukebox123',
+      title: 'Best Of Arijit Singh Jukebox | Nonstop Mashup',
+      artist: 'Arijit Singh',
+      durationSec: 1800,
+    };
+
+    const jukeboxFiltered = selectSameVibeCandidates(seed, [jukebox], new Set(), 5);
+    expect(jukeboxFiltered).toEqual([]);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('itunes.apple.com/search')) {
+          if (url.includes('Zaalima')) {
+            return new Response(
+              JSON.stringify({
+                results: [
+                  {
+                    trackId: 101,
+                    trackName: 'Zaalima',
+                    artistName: 'Arijit Singh & Harshdeep Kaur',
+                    collectionName: 'Raees',
+                    primaryGenreName: 'Bollywood',
+                    previewUrl: 'https://audio.example.com/zaalima.m4a',
+                  },
+                ],
+              }),
+              { status: 200 }
+            );
+          }
+          return new Response(
+            JSON.stringify({
+              results: [
+                {
+                  trackId: 102,
+                  trackName: 'Kesariya',
+                  artistName: 'Pritam & Arijit Singh',
+                  collectionName: 'Brahmastra',
+                  primaryGenreName: 'Bollywood',
+                  previewUrl: 'https://audio.example.com/kesariya.m4a',
+                },
+                {
+                  trackId: 103,
+                  trackName: 'Channa Mereya',
+                  artistName: 'Arijit Singh',
+                  collectionName: 'Ae Dil Hai Mushkil',
+                  primaryGenreName: 'Bollywood',
+                  previewUrl: 'https://audio.example.com/channa.m4a',
+                },
+              ],
+            }),
+            { status: 200 }
+          );
+        }
+
+        if (url.includes('/api/converter/search')) {
+          const decoded = decodeURIComponent(url);
+          if (decoded.includes('kesariya')) {
+            return new Response(
+              JSON.stringify({
+                items: [
+                  {
+                    videoId: 'BddP6PYo2gs',
+                    title: 'Kesariya - Brahmastra | Arijit Singh',
+                    artist: 'Sony Music India',
+                    durationSec: 268,
+                  },
+                ],
+              }),
+              { status: 200 }
+            );
+          }
+          return new Response(
+            JSON.stringify({
+              items: [
+                {
+                  videoId: '284Ov7ysmfA',
+                  title: 'Channa Mereya - Arijit Singh',
+                  artist: 'Sony Music India',
+                  durationSec: 289,
+                },
+              ],
+            }),
+            { status: 200 }
+          );
+        }
+
+        return new Response(JSON.stringify({ data: [] }), { status: 200 });
+      })
+    );
+
+    const recs = await fetchSameVibeRecommendations(seed, new Set(), 5);
+    expect(recs.length).toBeGreaterThanOrEqual(2);
+    expect(recs.some((r) => r.id === 'yt:BddP6PYo2gs')).toBe(true);
+    expect(recs.some((r) => r.id === 'yt:284Ov7ysmfA')).toBe(true);
+    expect(recs[0]?.genre).toBe('Bollywood');
   });
 });

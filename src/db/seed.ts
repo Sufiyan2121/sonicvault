@@ -89,6 +89,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   activeEqPresetId: 'eq-flat',
   eqBypassed: false,
   smartShuffleEnabled: true,
+  autoPlaySimilarVibe: true,
   autoCacheLyrics: true,
   visualizerStyle: 'bars',
   sidebarWidthPx: 280,

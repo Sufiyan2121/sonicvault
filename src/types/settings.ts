@@ -20,6 +20,7 @@ export interface AppSettings {
   activeEqPresetId: string;
   eqBypassed: boolean;
   smartShuffleEnabled: boolean;
+  autoPlaySimilarVibe?: boolean;
   autoCacheLyrics: boolean;
   visualizerStyle: VisualizerStyle;
   sidebarWidthPx: number;

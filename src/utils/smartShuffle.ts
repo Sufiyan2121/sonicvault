@@ -1,4 +1,5 @@
 import { getAudiusTrending, searchAudiusTracks } from '../services/audiusService';
+import { searchItunesCatalog } from '../services/chartsService';
 import { getConverterApiBaseUrl, searchYouTubeViaConverter } from '../services/converterService';
 import { searchYouTubeWithKey } from '../services/youtubeService';
 import { useLibraryStore } from '../stores/useLibraryStore';
@@ -26,12 +27,23 @@ const GENERIC_GENRES = new Set([
   'itunes',
 ]);
 
+const LABEL_CHANNEL_RE =
+  /\b(t-?series|zee\s*music(\s*company)?|sony\s*music(\s*india)?|yrf|yash\s*raj|tips\s*(official|music)?|saregama|speed\s*records|white\s*hill|desi\s*music\s*factory|times\s*music|universal\s*music|warner\s*music|atlantic\s*records|columbia\s*records|vevo)\b/i;
+
+const JUKEBOX_RE =
+  /\b(jukebox|mashup|megamix|non\s*-?\s*stop|full\s+album|all\s+songs|playlist\s+mix|audio\s+jukebox|back\s+to\s+back|slowed\s*(&|and|\+)\s*reverb|lofi\s+mix|1\s+hour)\b/i;
+
+export function isRecordLabelChannel(artist?: string): boolean {
+  if (!artist) return false;
+  return LABEL_CHANNEL_RE.test(artist);
+}
+
 function extractCleanArtist(artist?: string): string {
-  if (!artist) return '';
+  if (!artist || isRecordLabelChannel(artist)) return '';
   const cleaned = artist
     .replace(/\s*-\s*topic$/i, '')
     .replace(/\b(official|vevo)\b/gi, '')
-    .replace(/[•|].*$/, '')
+    .replace(/[•|&,+].*$/, '')
     .trim();
   return GENERIC_ARTISTS.has(cleaned.toLowerCase()) ? '' : cleaned;
 }
@@ -42,8 +54,28 @@ function extractValidGenre(genre?: string): string {
   return GENERIC_GENRES.has(trimmed.toLowerCase()) ? '' : trimmed;
 }
 
+function extractTitleLookupSeed(title: string): string {
+  const segments = title
+    .split('|')
+    .map((s) => normalizeSongText(s))
+    .filter(Boolean);
+  if (segments.length >= 2) {
+    return `${segments[0]} ${segments[1]}`.trim();
+  }
+  return normalizeSongText(title);
+}
+
+function isIndividualTrack(track: Track): boolean {
+  if (JUKEBOX_RE.test(track.title)) return false;
+  if (track.durationSec > 540) return false;
+  if (track.durationSec > 0 && track.durationSec < 60 && track.sourceType !== 'itunes_preview') {
+    return false;
+  }
+  return true;
+}
+
 /**
- * Interleaves genre-matched Audius tracks every 3-4 songs for Smart Shuffle.
+ * Interleaves genre-matched tracks every 3-4 songs for Smart Shuffle.
  */
 export function interleaveSmartRecommendations(
   baseQueueIds: string[],
@@ -69,13 +101,14 @@ export function interleaveSmartRecommendations(
 
 /**
  * Pure helper that ranks and deduplicates candidate tracks by artist/genre/source vibe
- * matching `seedTrack`, filtering out excluded IDs and duplicate titles.
+ * matching `seedTrack`, filtering out excluded IDs, jukeboxes, and duplicate titles.
  */
 export function selectSameVibeCandidates(
   seedTrack: Track,
   candidates: Track[],
   excludeIds: Set<string>,
-  maxCount = 5
+  maxCount = 5,
+  allowPreviews = false
 ): Track[] {
   const seedTitleNorm = normalizeSongText(seedTrack.title);
   const seedArtistNorm = normalizeSongText(extractCleanArtist(seedTrack.artist));
@@ -89,7 +122,10 @@ export function selectSameVibeCandidates(
 
   for (const candidate of candidates) {
     if (seenIds.has(candidate.id)) continue;
-    if (candidate.sourceType === 'itunes_preview' && !candidate.isOfflineReady) continue;
+    if (!allowPreviews && candidate.sourceType === 'itunes_preview' && !candidate.isOfflineReady) {
+      continue;
+    }
+    if (!isIndividualTrack(candidate)) continue;
 
     const candTitleNorm = normalizeSongText(candidate.title);
     if (!candTitleNorm || seenTitleNorms.has(candTitleNorm)) continue;
@@ -133,6 +169,48 @@ export function selectSameVibeCandidates(
   return picked;
 }
 
+async function resolveRealIdentityAndIdeas(
+  seedTrack: Track
+): Promise<{ artist: string; genre: string; ideas: Track[] }> {
+  let resolvedArtist = extractCleanArtist(seedTrack.artist);
+  let resolvedGenre = extractValidGenre(seedTrack.genre);
+  const ideas: Track[] = [];
+
+  const seedLookup = `${extractTitleLookupSeed(seedTrack.title)} ${resolvedArtist}`.trim();
+  if (!seedLookup) {
+    return { artist: resolvedArtist, genre: resolvedGenre, ideas };
+  }
+
+  try {
+    const matches = await searchItunesCatalog(seedLookup, 5);
+    const bestMatch =
+      matches.find((m) => scoreTrackSimilarity(seedTrack, m) >= 0.45) ?? matches[0];
+    if (bestMatch) {
+      const primaryFromCatalog = extractCleanArtist(bestMatch.artist);
+      if (primaryFromCatalog) resolvedArtist = primaryFromCatalog;
+      const genreFromCatalog = extractValidGenre(bestMatch.genre);
+      if (genreFromCatalog) resolvedGenre = genreFromCatalog;
+    }
+  } catch {
+    // Offline or iTunes unavailable; proceed with existing metadata
+  }
+
+  const queries: string[] = [];
+  if (resolvedArtist) queries.push(resolvedArtist);
+  if (resolvedGenre && resolvedGenre !== resolvedArtist) queries.push(resolvedGenre);
+
+  const batches = await Promise.allSettled(
+    queries.map((q) => searchItunesCatalog(q, 10))
+  );
+  for (const b of batches) {
+    if (b.status === 'fulfilled') {
+      ideas.push(...b.value);
+    }
+  }
+
+  return { artist: resolvedArtist, genre: resolvedGenre, ideas };
+}
+
 export async function fetchSmartShuffleRecommendations(
   seedTracks: Track[],
   excludeIds: Set<string>,
@@ -174,54 +252,96 @@ export async function fetchSmartShuffleRecommendations(
 
 /**
  * Fetches full-length tracks matching the artist, genre, or vibe of the currently playing
- * track across your library, YouTube (when configured), and Audius.
+ * track across your library, music catalog metadata + YouTube (when configured), and Audius.
  */
 export async function fetchSameVibeRecommendations(
   seedTrack: Track,
   excludeIds: Set<string>,
   maxCount = 5
 ): Promise<Track[]> {
+  const { artist: realArtist, genre: realGenre, ideas: catalogIdeas } =
+    await resolveRealIdentityAndIdeas(seedTrack);
+
+  const enrichedSeed: Track = {
+    ...seedTrack,
+    artist: realArtist || seedTrack.artist,
+    genre: realGenre || seedTrack.genre,
+  };
+
   const libraryTracks = Object.values(useLibraryStore.getState().tracksById);
-  const localMatches = selectSameVibeCandidates(seedTrack, libraryTracks, excludeIds, maxCount)
+  const localMatches = selectSameVibeCandidates(enrichedSeed, libraryTracks, excludeIds, maxCount)
     .filter((t) => {
       const aNorm = normalizeSongText(extractCleanArtist(t.artist));
-      const seedANorm = normalizeSongText(extractCleanArtist(seedTrack.artist));
+      const seedANorm = normalizeSongText(realArtist);
       const g = extractValidGenre(t.genre).toLowerCase();
-      const seedG = extractValidGenre(seedTrack.genre).toLowerCase();
+      const seedG = realGenre.toLowerCase();
       return Boolean((seedANorm && aNorm && aNorm.includes(seedANorm)) || (seedG && g === seedG));
     })
     .slice(0, 2);
 
-  const cleanArtist = extractCleanArtist(seedTrack.artist);
-  const validGenre = extractValidGenre(seedTrack.genre);
-  const cleanTitle = normalizeSongText(seedTrack.title);
-  const titleSeed = cleanTitle.split(' ').slice(0, 3).join(' ');
-
-  const vibeQuery = cleanArtist
-    ? `${cleanArtist} songs`
-    : validGenre
-      ? `${validGenre} ${titleSeed}`.trim()
-      : `${titleSeed} songs`.trim();
+  const distinctIdeas = selectSameVibeCandidates(
+    enrichedSeed,
+    catalogIdeas,
+    new Set([...excludeIds, ...localMatches.map((t) => t.id)]),
+    maxCount,
+    true
+  );
 
   const remoteCandidates: Track[] = [];
   const settings = useSettingsStore.getState().settings;
   const ytKey = settings.youtubeApiKey.trim();
   const hasConverter = getConverterApiBaseUrl() !== null;
+  const canSearchYt = Boolean(ytKey) || hasConverter;
 
-  if ((seedTrack.sourceType === 'youtube' || ytKey || hasConverter) && vibeQuery) {
-    try {
-      const ytTracks = ytKey
-        ? await searchYouTubeWithKey(vibeQuery, ytKey, 10)
-        : hasConverter
-          ? await searchYouTubeViaConverter(vibeQuery, 10)
-          : [];
-      remoteCandidates.push(...ytTracks);
-    } catch {
-      // Fallback seamlessly to Audius below
+  if (canSearchYt && (seedTrack.sourceType === 'youtube' || ytKey || hasConverter)) {
+    const searchYt = (q: string, limit: number) =>
+      ytKey ? searchYouTubeWithKey(q, ytKey, limit) : searchYouTubeViaConverter(q, limit);
+
+    if (distinctIdeas.length > 0) {
+      const resolvedYtBatches = await Promise.allSettled(
+        distinctIdeas.slice(0, 4).map(async (idea) => {
+          const cleanIdeaTitle = normalizeSongText(idea.title);
+          const cleanIdeaArtist = extractCleanArtist(idea.artist);
+          const q = `${cleanIdeaTitle} ${cleanIdeaArtist}`.trim();
+          const ytHits = await searchYt(q, 3);
+          const validHit = ytHits.find((t) => isIndividualTrack(t)) ?? ytHits[0];
+          if (!validHit) return null;
+          return {
+            ...validHit,
+            genre: extractValidGenre(idea.genre) || realGenre || validHit.genre,
+          };
+        })
+      );
+
+      for (const res of resolvedYtBatches) {
+        if (res.status === 'fulfilled' && res.value) {
+          remoteCandidates.push(res.value);
+        }
+      }
+    }
+
+    if (remoteCandidates.length < maxCount) {
+      const fallbackYtQuery = realArtist
+        ? `${realArtist} official song`
+        : realGenre
+          ? `${realGenre} hit song`
+          : `${normalizeSongText(seedTrack.title)} song`;
+      try {
+        const ytFallback = await searchYt(fallbackYtQuery, 10);
+        remoteCandidates.push(
+          ...ytFallback.map((t) => ({
+            ...t,
+            genre: realGenre || t.genre,
+          }))
+        );
+      } catch {
+        // Fallback smoothly to Audius below
+      }
     }
   }
 
-  const audiusQuery = cleanArtist || validGenre || titleSeed;
+  const audiusQuery =
+    realArtist || realGenre || normalizeSongText(seedTrack.title).split(' ').slice(0, 3).join(' ');
   if (remoteCandidates.length < maxCount && audiusQuery) {
     try {
       const audiusSearch = await searchAudiusTracks(audiusQuery, 10);
@@ -233,7 +353,7 @@ export async function fetchSameVibeRecommendations(
 
   if (remoteCandidates.length < maxCount) {
     try {
-      const trending = await getAudiusTrending(validGenre, 'week');
+      const trending = await getAudiusTrending(realGenre, 'week');
       remoteCandidates.push(...trending.tracks);
     } catch {
       // Ignore offline mode
@@ -242,7 +362,7 @@ export async function fetchSameVibeRecommendations(
 
   const combinedExclude = new Set<string>([...excludeIds, ...localMatches.map((t) => t.id)]);
   const remoteMatches = selectSameVibeCandidates(
-    seedTrack,
+    enrichedSeed,
     remoteCandidates,
     combinedExclude,
     Math.max(0, maxCount - localMatches.length)
