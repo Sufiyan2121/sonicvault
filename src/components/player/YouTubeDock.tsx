@@ -46,7 +46,9 @@ export const YouTubeDock: React.FC = () => {
         className={
           showFloatingVideo
             ? 'fixed bottom-[136px] lg:bottom-24 right-3 sm:right-4 z-40 w-60 sm:w-64 rounded-xl overflow-hidden bg-[#181818] border border-white/15 shadow-2xl'
-            : 'fixed -left-[9999px] -top-[9999px] w-56 aspect-video pointer-events-none opacity-0'
+            : isYouTubeActive
+              ? 'fixed bottom-[136px] lg:bottom-24 right-3 sm:right-4 z-0 w-24 aspect-video pointer-events-none opacity-[0.01]'
+              : 'fixed -left-[9999px] -top-[9999px] w-56 aspect-video pointer-events-none opacity-0'
         }
       >
         {showFloatingVideo && (

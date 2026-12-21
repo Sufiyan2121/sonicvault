@@ -28,7 +28,7 @@ export class EngineA {
 
   private crossfadeSec = 0;
   private crossfading = false;
-  private crossfadeRaf: number | null = null;
+  private crossfadeTimer: number | null = null;
   private crossfadeTargetTrackId: string | null = null;
 
   private playbackRate = 1;
@@ -57,6 +57,8 @@ export class EngineA {
     const el = new Audio();
     el.preload = 'auto';
     el.crossOrigin = 'anonymous';
+    el.setAttribute('playsinline', '');
+    el.setAttribute('webkit-playsinline', '');
 
     el.addEventListener('timeupdate', () => {
       if (this.usingFallback || this.activeDeck !== deckIndex) return;
@@ -119,6 +121,8 @@ export class EngineA {
   private createFallbackElement(): HTMLAudioElement {
     const el = new Audio();
     el.preload = 'auto';
+    el.setAttribute('playsinline', '');
+    el.setAttribute('webkit-playsinline', '');
 
     el.addEventListener('timeupdate', () => {
       if (!this.usingFallback) return;
@@ -218,12 +222,28 @@ export class EngineA {
   }
 
   private cancelCrossfade(): void {
-    if (this.crossfadeRaf !== null) {
-      cancelAnimationFrame(this.crossfadeRaf);
-      this.crossfadeRaf = null;
+    if (this.crossfadeTimer !== null) {
+      window.clearInterval(this.crossfadeTimer);
+      this.crossfadeTimer = null;
     }
     this.crossfading = false;
     this.crossfadeTargetTrackId = null;
+  }
+
+  private async playWithRetry(el: HTMLAudioElement): Promise<void> {
+    try {
+      await el.play();
+    } catch (err) {
+      const name = err instanceof Error ? err.name : '';
+      if (name === 'AbortError' && !this.userPaused) {
+        await new Promise<void>((r) => window.setTimeout(r, 200));
+        if (!this.userPaused && el.getAttribute('src')) {
+          await el.play();
+          return;
+        }
+      }
+      throw err;
+    }
   }
 
   private scheduleInitialSeek(el: HTMLAudioElement, startPosSec: number): void {
@@ -348,7 +368,7 @@ export class EngineA {
       this.scheduleInitialSeek(el, startPosSec);
 
       try {
-        await el.play();
+        await this.playWithRetry(el);
         return;
       } catch (err) {
         // Retry without Web Audio CORS requirement for third-party remote streams
@@ -379,7 +399,7 @@ export class EngineA {
         this.preservesPitch;
     }
     this.scheduleInitialSeek(this.fallbackAudio, startPosSec);
-    await this.fallbackAudio.play();
+    await this.playWithRetry(this.fallbackAudio);
   }
 
   private stopFallback(): void {
@@ -435,16 +455,24 @@ export class EngineA {
     void inEl
       .play()
       .then(() => {
-        const step = (now: number) => {
-          if (!this.crossfading) return;
-          const progress = Math.min(1, (now - startTime) / fadeMs);
+        const tick = () => {
+          if (!this.crossfading) {
+            if (this.crossfadeTimer !== null) {
+              window.clearInterval(this.crossfadeTimer);
+              this.crossfadeTimer = null;
+            }
+            return;
+          }
+          const progress = Math.min(1, (performance.now() - startTime) / fadeMs);
           const { outgoing, incoming } = computeEqualPowerGains(progress);
           this.dsp.setDeckGain(outDeck, outgoing);
           this.dsp.setDeckGain(inDeck, incoming);
 
-          if (progress < 1) {
-            this.crossfadeRaf = requestAnimationFrame(step);
-          } else {
+          if (progress >= 1) {
+            if (this.crossfadeTimer !== null) {
+              window.clearInterval(this.crossfadeTimer);
+              this.crossfadeTimer = null;
+            }
             this.decks[outDeck].pause();
             this.decks[outDeck].removeAttribute('src');
             this.revokeDeckUrl(outDeck);
@@ -452,13 +480,12 @@ export class EngineA {
             const committedId = this.crossfadeTargetTrackId;
             this.crossfading = false;
             this.crossfadeTargetTrackId = null;
-            this.crossfadeRaf = null;
             if (committedId) {
               this.callbacks.onCrossfadeCommitted(committedId);
             }
           }
         };
-        this.crossfadeRaf = requestAnimationFrame(step);
+        this.crossfadeTimer = window.setInterval(tick, 50);
       })
       .catch(() => {
         this.cancelCrossfade();

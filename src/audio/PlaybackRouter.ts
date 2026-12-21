@@ -151,6 +151,7 @@ class PlaybackRouterController {
   private prefetchingTrackId: string | null = null;
   private vibeFetchInFlightForTrackId: string | null = null;
   private vibeFetchPromise: Promise<Track[]> | null = null;
+  private consecutivePlayErrors = 0;
 
   constructor() {
     this.engineA = new EngineA(this.dsp, {
@@ -187,6 +188,7 @@ class PlaybackRouterController {
       onTimeUpdate: (cur, dur) => this.handleTimeTick(cur, dur, 100),
       onStateChange: (state) => {
         if (state === 'playing') {
+          this.consecutivePlayErrors = 0;
           usePlayerStore.getState().setStatus('playing');
           updateMediaSessionPlaybackState('playing');
         } else if (state === 'paused') {
@@ -587,13 +589,13 @@ class PlaybackRouterController {
       updateMediaSessionMetadata(track, track.artworkUrl ?? null);
       try {
         await this.engineB.loadAndPlay(track.sourceId, startPosSec);
+        this.consecutivePlayErrors = 0;
         usePlayerStore.getState().setStatus('playing');
         updateMediaSessionPlaybackState('playing');
         void this.prefetchNextTrackSource();
         void this.maybeFillSameVibeQueue(track);
       } catch {
-        usePlayerStore.getState().setStatus('error');
-        useToastStore.getState().pushToast('Failed to load YouTube track', 'error');
+        this.handleTrackLoadFailure(track, 'Failed to load YouTube track');
       }
       return;
     }
@@ -607,10 +609,10 @@ class PlaybackRouterController {
     this.clearPrefetchedNext();
     const source = prefetched ?? (await this.resolveEngineASource(track));
     if (!source) {
-      usePlayerStore.getState().setStatus('error');
-      useToastStore
-        .getState()
-        .pushToast(`Cannot play "${track.title}" offline without cached audio`, 'warning');
+      this.handleTrackLoadFailure(
+        track,
+        `Cannot play "${track.title}" offline on this device`
+      );
       return;
     }
 
@@ -633,15 +635,37 @@ class PlaybackRouterController {
     try {
       this.dsp.setActivePlayback(useDsp);
       await this.engineA.loadAndPlay(source, startPosSec);
+      this.consecutivePlayErrors = 0;
       usePlayerStore.getState().setStatus('playing');
       updateMediaSessionPlaybackState('playing');
       void this.prefetchNextTrackSource();
       void this.maybeFillSameVibeQueue(track);
     } catch {
       this.dsp.setActivePlayback(false);
-      usePlayerStore.getState().setStatus('error');
-      useToastStore.getState().pushToast(`Unable to play "${track.title}"`, 'error');
+      this.handleTrackLoadFailure(track, `Unable to play "${track.title}"`);
     }
+  }
+
+  private handleTrackLoadFailure(track: Track, fallbackMessage: string): void {
+    const player = usePlayerStore.getState();
+    const hasMore =
+      player.priorityQueueIds.length > 0 ||
+      player.currentIndex < player.activeQueueIds.length - 1;
+
+    if (hasMore && this.consecutivePlayErrors < 3) {
+      this.consecutivePlayErrors += 1;
+      useToastStore
+        .getState()
+        .pushToast(`Skipping unavailable track "${track.title}"`, 'warning');
+      window.setTimeout(() => {
+        void this.nextTrack(false);
+      }, 600);
+      return;
+    }
+
+    this.consecutivePlayErrors = 0;
+    player.setStatus('error');
+    useToastStore.getState().pushToast(fallbackMessage, 'error');
   }
 
   async playQueueSelection(queueIds: string[], startTrackId: string): Promise<void> {
