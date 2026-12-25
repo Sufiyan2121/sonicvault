@@ -14,9 +14,51 @@ export interface EngineACallbacks {
   onEnded: () => void;
   onCrossfadeRequestNext: () => EngineATrackSource | null;
   onCrossfadeCommitted: (nextTrackId: string) => void;
+  onGaplessRequestNext?: () => EngineATrackSource | null;
+  onGaplessCommitted?: (nextTrackId: string) => void;
   onBuffering: (buffering: boolean) => void;
   onExternalPause?: () => void;
   onError: (message: string) => void;
+}
+
+function createSilentWavDataUri(): string {
+  const sampleRate = 8000;
+  const numSamples = 80;
+  const dataSize = numSamples * 2;
+  const buffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buffer);
+  const writeStr = (offset: number, str: string) => {
+    for (let i = 0; i < str.length; i += 1) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataSize, true);
+  writeStr(8, 'WAVEfmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, dataSize, true);
+
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return `data:audio/wav;base64,${btoa(binary)}`;
+}
+
+let cachedSilentWavUri: string | null = null;
+function getSilentWavDataUri(): string {
+  if (!cachedSilentWavUri) {
+    cachedSilentWavUri = createSilentWavDataUri();
+  }
+  return cachedSilentWavUri;
 }
 
 export class EngineA {
@@ -24,9 +66,15 @@ export class EngineA {
   private deckObjectUrls: [string | null, string | null] = [null, null];
   private activeDeck: 0 | 1 = 0;
 
-  private fallbackAudio: HTMLAudioElement;
-  private fallbackObjectUrl: string | null = null;
+  private fallbackDecks: [HTMLAudioElement, HTMLAudioElement];
+  private fallbackObjectUrls: [string | null, string | null] = [null, null];
+  private activeFallbackDeck: 0 | 1 = 0;
   private usingFallback = false;
+  private fallbackUnlocked = false;
+  private handoffInFlight = false;
+  private stagedFallbackSource: EngineATrackSource | null = null;
+  private preEndHandoffTimer: number | null = null;
+  private retiringFallbackTimers: [number | null, number | null] = [null, null];
 
   private crossfadeSec = 0;
   private crossfading = false;
@@ -56,7 +104,7 @@ export class EngineA {
     this.callbacks = callbacks;
 
     this.decks = [this.createDeckElement(0), this.createDeckElement(1)];
-    this.fallbackAudio = this.createFallbackElement();
+    this.fallbackDecks = [this.createFallbackElement(0), this.createFallbackElement(1)];
   }
 
   private createDeckElement(deckIndex: 0 | 1): HTMLAudioElement {
@@ -146,69 +194,84 @@ export class EngineA {
     return el;
   }
 
-  private createFallbackElement(): HTMLAudioElement {
+  private createFallbackElement(fallbackIndex: 0 | 1): HTMLAudioElement {
     const el = new Audio();
     el.preload = 'auto';
     el.setAttribute('playsinline', '');
     el.setAttribute('webkit-playsinline', '');
 
+    const isActive = () => this.usingFallback && this.activeFallbackDeck === fallbackIndex;
+
     el.addEventListener('timeupdate', () => {
-      if (!this.usingFallback) return;
+      if (!isActive()) return;
       const dur = Number.isFinite(el.duration) ? el.duration : 0;
       this.callbacks.onTimeUpdate(el.currentTime, dur, this.computeBufferedPct(el, dur));
+      this.maybeTriggerFallbackHandoff(fallbackIndex, el.currentTime, dur);
     });
 
     el.addEventListener('loadedmetadata', () => {
-      if (!this.usingFallback) return;
+      if (!isActive()) return;
       const dur = Number.isFinite(el.duration) ? el.duration : 0;
       this.callbacks.onCanPlay(dur);
     });
 
     el.addEventListener('waiting', () => {
-      if (this.usingFallback) this.callbacks.onBuffering(true);
+      if (isActive()) this.callbacks.onBuffering(true);
     });
 
     el.addEventListener('playing', () => {
-      if (this.usingFallback) {
+      if (isActive()) {
         this.isTransitioning = false;
         this.clearStallRecovery();
         this.recoveryAttempts = 0;
         this.callbacks.onBuffering(false);
-        logPlaybackEvent('engineA.playing', `fallback id=${this.currentSource?.trackId ?? '?'}`);
+        this.schedulePreEndHandoff(el, fallbackIndex);
+        logPlaybackEvent(
+          'engineA.playing',
+          `fallback=${fallbackIndex} id=${this.currentSource?.trackId ?? '?'}`
+        );
       }
     });
 
     el.addEventListener('pause', () => {
       if (
-        this.usingFallback &&
+        isActive() &&
         !this.userPaused &&
         !this.isTransitioning &&
+        !this.handoffInFlight &&
         !el.ended &&
         Boolean(el.getAttribute('src'))
       ) {
-        this.handleUnexpectedPause(el, 'fallback');
+        this.handleUnexpectedPause(el, `fallback=${fallbackIndex}`);
       }
     });
 
     el.addEventListener('stalled', () => {
-      if (this.usingFallback && this.currentSource?.isRemoteStream) {
-        logPlaybackEvent('engineA.stalled', `fallback rs=${el.readyState}`);
+      if (isActive() && this.currentSource?.isRemoteStream) {
+        logPlaybackEvent('engineA.stalled', `fallback=${fallbackIndex} rs=${el.readyState}`);
         this.scheduleStallRecovery(el);
       }
     });
 
     el.addEventListener('ended', () => {
-      if (this.usingFallback) {
+      if (isActive()) {
+        this.clearPreEndHandoffTimer();
         this.clearStallRecovery();
-        logPlaybackEvent('engineA.ended', `fallback id=${this.currentSource?.trackId ?? '?'}`);
+        logPlaybackEvent(
+          'engineA.ended',
+          `fallback=${fallbackIndex} id=${this.currentSource?.trackId ?? '?'}`
+        );
         this.callbacks.onEnded();
       }
     });
 
     el.addEventListener('error', () => {
-      if (this.usingFallback && Boolean(el.getAttribute('src'))) {
+      if (isActive() && Boolean(el.getAttribute('src'))) {
         const errCode = el.error?.code;
-        logPlaybackEvent('engineA.error', `fallback code=${errCode ?? '?'} msg=${el.error?.message ?? ''}`);
+        logPlaybackEvent(
+          'engineA.error',
+          `fallback=${fallbackIndex} code=${errCode ?? '?'} msg=${el.error?.message ?? ''}`
+        );
         if ((this.currentSource?.isRemoteStream || errCode === 2) && this.recoveryAttempts < 2) {
           this.scheduleStallRecovery(el, 400);
           return;
@@ -308,10 +371,123 @@ export class EngineA {
     }
   }
 
-  private revokeFallbackUrl(): void {
-    if (this.fallbackObjectUrl) {
-      URL.revokeObjectURL(this.fallbackObjectUrl);
-      this.fallbackObjectUrl = null;
+  private revokeFallbackUrl(idx: 0 | 1): void {
+    const old = this.fallbackObjectUrls[idx];
+    if (old) {
+      URL.revokeObjectURL(old);
+      this.fallbackObjectUrls[idx] = null;
+    }
+  }
+
+  private clearRetiringFallback(idx: 0 | 1): void {
+    const timer = this.retiringFallbackTimers[idx];
+    if (timer !== null) {
+      window.clearTimeout(timer);
+      this.retiringFallbackTimers[idx] = null;
+    }
+  }
+
+  private clearPreEndHandoffTimer(): void {
+    if (this.preEndHandoffTimer !== null) {
+      window.clearTimeout(this.preEndHandoffTimer);
+      this.preEndHandoffTimer = null;
+    }
+  }
+
+  private schedulePreEndHandoff(el: HTMLAudioElement, fallbackIndex: 0 | 1): void {
+    this.clearPreEndHandoffTimer();
+    if (!this.usingFallback || this.activeFallbackDeck !== fallbackIndex || el.paused) return;
+    const dur = Number.isFinite(el.duration) ? el.duration : 0;
+    if (dur < 2) return;
+    const remainingSec = dur - el.currentTime;
+    const waitMs = Math.max(0, (remainingSec - 0.75) * 1000);
+    if (waitMs > 600_000) return;
+
+    this.preEndHandoffTimer = window.setTimeout(() => {
+      this.preEndHandoffTimer = null;
+      if (!this.usingFallback || this.activeFallbackDeck !== fallbackIndex || el.paused) return;
+      const liveDur = Number.isFinite(el.duration) ? el.duration : 0;
+      this.maybeTriggerFallbackHandoff(fallbackIndex, el.currentTime, liveDur);
+    }, waitMs);
+  }
+
+  private activeFallbackElement(): HTMLAudioElement {
+    return this.fallbackDecks[this.activeFallbackDeck];
+  }
+
+  warmUpForGesture(): void {
+    if (this.fallbackUnlocked) return;
+    this.fallbackUnlocked = true;
+    const inactiveIdx: 0 | 1 = this.activeFallbackDeck === 0 ? 1 : 0;
+    const peer = this.fallbackDecks[inactiveIdx];
+    if (peer.getAttribute('src')) return;
+
+    peer.muted = true;
+    peer.src = getSilentWavDataUri();
+    void peer
+      .play()
+      .then(() => {
+        if (!this.usingFallback || this.activeFallbackDeck !== inactiveIdx) {
+          if (peer.getAttribute('src')?.startsWith('data:audio/wav')) {
+            peer.pause();
+            peer.removeAttribute('src');
+            peer.muted = false;
+          }
+        }
+      })
+      .catch(() => {
+        this.fallbackUnlocked = false;
+        if (!this.usingFallback || this.activeFallbackDeck !== inactiveIdx) {
+          if (peer.getAttribute('src')?.startsWith('data:audio/wav')) {
+            peer.removeAttribute('src');
+            peer.muted = false;
+          }
+        }
+      });
+  }
+
+  stageFallbackNext(source: EngineATrackSource): boolean {
+    if (this.dspDesired || this.handoffInFlight) return false;
+    const peerIdx: 0 | 1 = this.activeFallbackDeck === 0 ? 1 : 0;
+    const peer = this.fallbackDecks[peerIdx];
+    if (this.stagedFallbackSource?.trackId === source.trackId && peer.getAttribute('src') === source.url) {
+      return true;
+    }
+
+    this.clearRetiringFallback(peerIdx);
+    peer.pause();
+    this.scheduleUrlRevoke(this.fallbackObjectUrls[peerIdx], source.url);
+    this.fallbackObjectUrls[peerIdx] = source.isBlobUrl ? source.url : null;
+    this.stagedFallbackSource = source;
+    peer.muted = false;
+    peer.preload = 'auto';
+    peer.src = source.url;
+    return true;
+  }
+
+  getStagedFallbackTrackId(): string | null {
+    return this.stagedFallbackSource?.trackId ?? null;
+  }
+
+  consumeStagedFallbackSource(trackId: string): EngineATrackSource | null {
+    if (!this.stagedFallbackSource || this.stagedFallbackSource.trackId !== trackId) {
+      return null;
+    }
+    const source = this.stagedFallbackSource;
+    const peerIdx: 0 | 1 = this.activeFallbackDeck === 0 ? 1 : 0;
+    this.fallbackObjectUrls[peerIdx] = null;
+    this.fallbackDecks[peerIdx].removeAttribute('src');
+    this.stagedFallbackSource = null;
+    return source;
+  }
+
+  clearStagedFallback(): void {
+    const peerIdx: 0 | 1 = this.activeFallbackDeck === 0 ? 1 : 0;
+    if (this.stagedFallbackSource) {
+      this.fallbackDecks[peerIdx].pause();
+      this.fallbackDecks[peerIdx].removeAttribute('src');
+      this.revokeFallbackUrl(peerIdx);
+      this.stagedFallbackSource = null;
     }
   }
 
@@ -382,8 +558,8 @@ export class EngineA {
     // Hot-swap mid-playback only if audio is actively playing
     if (!this.currentSource) return;
 
-    if (desired && this.usingFallback && !this.fallbackAudio.paused) {
-      const resumeSec = this.fallbackAudio.currentTime || 0;
+    if (desired && this.usingFallback && !this.activeFallbackElement().paused) {
+      const resumeSec = this.activeFallbackElement().currentTime || 0;
       void this.loadAndPlay(this.currentSource, resumeSec).catch(() => undefined);
     } else if (!desired && !this.usingFallback && !this.decks[this.activeDeck].paused) {
       const resumeSec = this.decks[this.activeDeck].currentTime || 0;
@@ -394,7 +570,7 @@ export class EngineA {
   setPlaybackRate(rate: number, preservesPitch: boolean): void {
     this.playbackRate = rate;
     this.preservesPitch = preservesPitch;
-    for (const el of [...this.decks, this.fallbackAudio]) {
+    for (const el of [...this.decks, ...this.fallbackDecks]) {
       el.playbackRate = rate;
       if (Math.abs(rate - 1) > 0.001) {
         (el as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = preservesPitch;
@@ -406,13 +582,15 @@ export class EngineA {
     this.volume = volume;
     this.muted = muted;
     this.dsp.setMasterVolume(volume, muted);
-    this.fallbackAudio.volume = muted ? 0 : volume;
+    this.activeFallbackElement().volume = muted ? 0 : volume;
   }
 
   async loadAndPlay(source: EngineATrackSource, startPosSec = 0): Promise<void> {
     this.cancelCrossfade();
     this.clearStallRecovery();
     this.clearStartupRecovery();
+    this.clearPreEndHandoffTimer();
+    this.handoffInFlight = false;
     this.userPaused = false;
     this.isTransitioning = true;
     this.playbackStartedAtMs = Date.now();
@@ -490,27 +668,149 @@ export class EngineA {
 
   private async playViaFallback(source: EngineATrackSource, startPosSec: number): Promise<void> {
     this.usingFallback = true;
-    const oldFallbackUrl = this.fallbackObjectUrl;
-    this.fallbackObjectUrl = source.isBlobUrl ? source.url : null;
+    const idx = this.activeFallbackDeck;
+    const peerIdx: 0 | 1 = idx === 0 ? 1 : 0;
 
-    this.fallbackAudio.src = source.url;
-    this.fallbackAudio.volume = this.muted ? 0 : this.volume;
-    this.fallbackAudio.playbackRate = this.playbackRate;
+    this.clearRetiringFallback(idx);
+    this.clearRetiringFallback(peerIdx);
+    this.fallbackDecks[peerIdx].pause();
+    this.fallbackDecks[peerIdx].removeAttribute('src');
+    this.scheduleUrlRevoke(this.fallbackObjectUrls[peerIdx], source.url);
+    this.fallbackObjectUrls[peerIdx] = null;
+    this.stagedFallbackSource = null;
+
+    const el = this.fallbackDecks[idx];
+    const oldFallbackUrl = this.fallbackObjectUrls[idx];
+    this.fallbackObjectUrls[idx] = source.isBlobUrl ? source.url : null;
+
+    el.muted = false;
+    el.src = source.url;
+    el.volume = this.muted ? 0 : this.volume;
+    el.playbackRate = this.playbackRate;
     if (Math.abs(this.playbackRate - 1) > 0.001) {
-      (this.fallbackAudio as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch =
-        this.preservesPitch;
+      (el as HTMLAudioElement & { preservesPitch?: boolean }).preservesPitch = this.preservesPitch;
     }
-    this.scheduleInitialSeek(this.fallbackAudio, startPosSec);
+    this.scheduleInitialSeek(el, startPosSec);
     this.scheduleUrlRevoke(oldFallbackUrl, source.url);
 
-    await this.playWithRetry(this.fallbackAudio);
+    await this.playWithRetry(el);
   }
 
   private stopFallback(): void {
-    this.fallbackAudio.pause();
-    this.fallbackAudio.removeAttribute('src');
-    this.revokeFallbackUrl();
+    this.clearPreEndHandoffTimer();
+    this.clearRetiringFallback(0);
+    this.clearRetiringFallback(1);
+    this.handoffInFlight = false;
+    this.stagedFallbackSource = null;
+    for (const idx of [0, 1] as const) {
+      this.fallbackDecks[idx].pause();
+      this.fallbackDecks[idx].removeAttribute('src');
+      this.revokeFallbackUrl(idx);
+    }
     this.usingFallback = false;
+  }
+
+  private maybeTriggerFallbackHandoff(
+    fallbackIndex: 0 | 1,
+    currentSec: number,
+    durationSec: number
+  ): void {
+    if (
+      !this.usingFallback ||
+      this.activeFallbackDeck !== fallbackIndex ||
+      this.handoffInFlight ||
+      this.userPaused ||
+      durationSec < 2
+    ) {
+      return;
+    }
+
+    const remaining = durationSec - currentSec;
+    if (remaining > 0.85 || remaining <= 0.02) return;
+
+    const nextSource = this.callbacks.onGaplessRequestNext?.();
+    if (!nextSource) return;
+
+    this.startFallbackHandoff(fallbackIndex, nextSource);
+  }
+
+  private startFallbackHandoff(outIdx: 0 | 1, nextSource: EngineATrackSource): void {
+    const inIdx: 0 | 1 = outIdx === 0 ? 1 : 0;
+    const outEl = this.fallbackDecks[outIdx];
+    const inEl = this.fallbackDecks[inIdx];
+
+    this.handoffInFlight = true;
+    this.clearPreEndHandoffTimer();
+    this.clearRetiringFallback(inIdx);
+
+    if (this.stagedFallbackSource?.trackId === nextSource.trackId) {
+      this.stagedFallbackSource = null;
+    }
+
+    if (inEl.getAttribute('src') !== nextSource.url) {
+      this.scheduleUrlRevoke(this.fallbackObjectUrls[inIdx], nextSource.url);
+      this.fallbackObjectUrls[inIdx] = nextSource.isBlobUrl ? nextSource.url : null;
+      inEl.src = nextSource.url;
+    } else if (nextSource.isBlobUrl && !this.fallbackObjectUrls[inIdx]) {
+      this.fallbackObjectUrls[inIdx] = nextSource.url;
+    }
+
+    inEl.muted = false;
+    inEl.volume = this.muted ? 0 : this.volume;
+    inEl.playbackRate = this.playbackRate;
+    if (inEl.readyState >= 1) {
+      inEl.currentTime = 0;
+    }
+
+    void inEl
+      .play()
+      .then(() => {
+        if (!this.usingFallback || this.userPaused) {
+          inEl.pause();
+          inEl.removeAttribute('src');
+          this.handoffInFlight = false;
+          return;
+        }
+
+        // Switch active deck BEFORE retiring outEl so outEl's tail never fires onEnded
+        this.activeFallbackDeck = inIdx;
+        this.currentSource = nextSource;
+        this.isTransitioning = false;
+        this.playbackStartedAtMs = Date.now();
+        this.startupRecoveryAttempts = 0;
+        this.recoveryAttempts = 0;
+        this.handoffInFlight = false;
+
+        this.callbacks.onGaplessCommitted?.(nextSource.trackId);
+        this.schedulePreEndHandoff(inEl, inIdx);
+        const vis = typeof document !== 'undefined' ? document.visibilityState : '?';
+        logPlaybackEvent(
+          'engineA.gaplessHandoff',
+          `fallback=${inIdx} id=${nextSource.trackId} vis=${vis}`
+        );
+
+        outEl.volume = Math.min(outEl.volume, 0.15);
+        this.clearRetiringFallback(outIdx);
+        this.retiringFallbackTimers[outIdx] = window.setTimeout(() => {
+          this.retiringFallbackTimers[outIdx] = null;
+          if (this.activeFallbackDeck === outIdx) return;
+          outEl.pause();
+          outEl.removeAttribute('src');
+          const staleUrl = this.fallbackObjectUrls[outIdx];
+          this.fallbackObjectUrls[outIdx] = null;
+          this.scheduleUrlRevoke(staleUrl, nextSource.url);
+        }, 220);
+      })
+      .catch((err) => {
+        const msg = err instanceof Error ? `${err.name}: ${err.message}` : 'Handoff play failed';
+        logPlaybackEvent('engineA.handoffFailed', `fallback=${inIdx} ${msg}`);
+        this.handoffInFlight = false;
+        if (this.activeFallbackDeck === outIdx) {
+          inEl.pause();
+          inEl.removeAttribute('src');
+          this.revokeFallbackUrl(inIdx);
+        }
+      });
   }
 
   private maybeTriggerCrossfade(currentSec: number, durationSec: number): void {
@@ -604,7 +904,7 @@ export class EngineA {
       this.dsp.ensureInitialized();
       await this.dsp.resumeIfNeeded();
     }
-    const el = this.usingFallback ? this.fallbackAudio : this.decks[this.activeDeck];
+    const el = this.usingFallback ? this.activeFallbackElement() : this.decks[this.activeDeck];
     await el.play();
   }
 
@@ -612,9 +912,13 @@ export class EngineA {
     this.userPaused = true;
     this.clearStallRecovery();
     this.clearStartupRecovery();
+    this.clearPreEndHandoffTimer();
     this.cancelCrossfade();
     if (this.usingFallback) {
-      this.fallbackAudio.pause();
+      this.clearRetiringFallback(0);
+      this.clearRetiringFallback(1);
+      this.fallbackDecks[0].pause();
+      this.fallbackDecks[1].pause();
     } else {
       this.decks[this.activeDeck].pause();
     }
@@ -624,6 +928,7 @@ export class EngineA {
     this.userPaused = true;
     this.clearStallRecovery();
     this.clearStartupRecovery();
+    this.clearPreEndHandoffTimer();
     this.cancelCrossfade();
     this.currentSource = null;
     this.decks[0].pause();
@@ -636,9 +941,12 @@ export class EngineA {
   }
 
   seek(sec: number): void {
-    const el = this.usingFallback ? this.fallbackAudio : this.decks[this.activeDeck];
+    const el = this.usingFallback ? this.activeFallbackElement() : this.decks[this.activeDeck];
     if (Number.isFinite(el.duration) && el.duration > 0) {
       el.currentTime = Math.max(0, Math.min(el.duration, sec));
+      if (this.usingFallback && !el.paused) {
+        this.schedulePreEndHandoff(el, this.activeFallbackDeck);
+      }
     }
   }
 

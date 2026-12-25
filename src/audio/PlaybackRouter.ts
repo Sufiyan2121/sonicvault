@@ -170,7 +170,9 @@ class PlaybackRouterController {
       },
       onEnded: () => void this.handleTrackEnded(),
       onCrossfadeRequestNext: () => this.prepareCrossfadeNext(),
-      onCrossfadeCommitted: (nextId) => this.commitCrossfadeTransition(nextId),
+      onCrossfadeCommitted: (nextId) => this.commitTransition(nextId, false),
+      onGaplessRequestNext: () => this.prepareGaplessNext(),
+      onGaplessCommitted: (nextId) => this.commitTransition(nextId, true),
       onBuffering: (buffering) => {
         const status = usePlayerStore.getState().status;
         if (buffering && status === 'playing') {
@@ -408,6 +410,9 @@ class PlaybackRouterController {
   }
 
   private clearPrefetchedNext(keepTrackId?: string): void {
+    if (!keepTrackId || this.engineA.getStagedFallbackTrackId() !== keepTrackId) {
+      this.engineA.clearStagedFallback();
+    }
     if (!this.prefetchedNext) return;
     if (keepTrackId && this.prefetchedNext.trackId === keepTrackId) return;
     if (this.prefetchedNext.source.isBlobUrl) {
@@ -417,6 +422,9 @@ class PlaybackRouterController {
   }
 
   private consumePrefetchedNext(trackId: string): EngineATrackSource | null {
+    const staged = this.engineA.consumeStagedFallbackSource(trackId);
+    if (staged) return staged;
+
     if (!this.prefetchedNext || this.prefetchedNext.trackId !== trackId) {
       return null;
     }
@@ -437,7 +445,13 @@ class PlaybackRouterController {
     });
     const nextId = step.trackId;
     if (!nextId || nextId === player.currentTrackId) return;
-    if (this.prefetchedNext?.trackId === nextId || this.prefetchingTrackId === nextId) return;
+    if (
+      this.prefetchedNext?.trackId === nextId ||
+      this.engineA.getStagedFallbackTrackId() === nextId ||
+      this.prefetchingTrackId === nextId
+    ) {
+      return;
+    }
 
     const nextTrack = useLibraryStore.getState().tracksById[nextId];
     if (!nextTrack || (nextTrack.sourceType === 'youtube' && !nextTrack.isOfflineReady)) {
@@ -450,6 +464,10 @@ class PlaybackRouterController {
       const stillCurrent = usePlayerStore.getState().currentTrackId === player.currentTrackId;
       if (!source || !stillCurrent) {
         if (source?.isBlobUrl) URL.revokeObjectURL(source.url);
+        return;
+      }
+      if (this.engineA.stageFallbackNext(source)) {
+        this.clearPrefetchedNext(nextId);
         return;
       }
       this.clearPrefetchedNext(nextId);
@@ -555,7 +573,27 @@ class PlaybackRouterController {
     return null;
   }
 
-  private commitCrossfadeTransition(nextTrackId: string): void {
+  private prepareGaplessNext(): EngineATrackSource | null {
+    const fx = useAudioFxStore.getState();
+    if (fx.sleepTimer.active && fx.sleepTimer.mode === 'end_of_track') return null;
+
+    const player = usePlayerStore.getState();
+    if (player.repeatMode === 'one') return null;
+
+    const step = computeNextTrackStep({
+      priorityQueueIds: player.priorityQueueIds,
+      activeQueueIds: player.activeQueueIds,
+      currentIndex: player.currentIndex,
+      currentTrackId: player.currentTrackId,
+      repeatMode: player.repeatMode,
+      manualSkip: false,
+    });
+    if (!step.trackId || step.trackId === player.currentTrackId) return null;
+
+    return this.consumePrefetchedNext(step.trackId);
+  }
+
+  private commitTransition(nextTrackId: string, isGapless: boolean): void {
     const player = usePlayerStore.getState();
     const step = computeNextTrackStep({
       priorityQueueIds: player.priorityQueueIds,
@@ -569,6 +607,7 @@ class PlaybackRouterController {
     if (step.consumedPriority) {
       player.removeFromPriorityQueue(0);
     }
+    this.consecutivePlayErrors = 0;
     usePlayerStore.setState({
       currentTrackId: nextTrackId,
       currentIndex: step.nextIndex,
@@ -577,17 +616,32 @@ class PlaybackRouterController {
     });
 
     const nextTrack = useLibraryStore.getState().tracksById[nextTrackId] ?? null;
-    updateMediaSessionMetadata(nextTrack);
+    updateMediaSessionMetadata(nextTrack, nextTrack?.artworkUrl ?? null);
+    updateMediaSessionPlaybackState('playing');
     void this.flushListeningSession();
     this.sessionTrackId = nextTrackId;
     this.sessionStartMs = Date.now();
+    this.sessionAccumulatedSec = 0;
+    this.sessionCountedPlay = false;
     this.lastTickWallMs = Date.now();
     void player.persistSession();
+
+    if (nextTrack) {
+      logPlaybackEvent(
+        'router.transition',
+        `${isGapless ? 'gapless' : 'crossfade'} -> ${nextTrack.title}`
+      );
+      void this.maybeFillSameVibeQueue(nextTrack);
+    }
+    window.setTimeout(() => {
+      void this.prefetchNextTrackSource();
+    }, isGapless ? 350 : 50);
   }
 
   async playTrackById(trackId: string, startPosSec = 0): Promise<void> {
     this.init();
     activatePlaybackAudioSession();
+    this.engineA.warmUpForGesture();
     const track = useLibraryStore.getState().tracksById[trackId];
     if (!track) {
       logPlaybackEvent('router.missingTrack', trackId);
