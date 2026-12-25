@@ -227,8 +227,14 @@ class PlaybackRouterController {
     activatePlaybackAudioSession();
 
     registerMediaSessionHandlers({
-      onPlay: () => void this.resume(),
-      onPause: () => this.pause(),
+      onPlay: () => {
+        logPlaybackEvent('mediaSession.play');
+        void this.resume();
+      },
+      onPause: () => {
+        logPlaybackEvent('mediaSession.pause');
+        this.pause();
+      },
       onPrevious: () => void this.previousTrack(),
       onNext: () => void this.nextTrack(true),
       onSeekTo: (sec) => this.seekTo(sec),
@@ -652,15 +658,11 @@ class PlaybackRouterController {
     }
 
     this.activeEngine = 'engineA';
-    updateMediaSessionMetadata(track, track.artworkUrl ?? null);
 
     try {
       this.dsp.setActivePlayback(useDsp);
       await this.engineA.loadAndPlay(source, startPosSec);
-      this.consecutivePlayErrors = 0;
-      usePlayerStore.getState().setStatus('playing');
-      updateMediaSessionPlaybackState('playing');
-      void this.maybeFillSameVibeQueue(track);
+      this.onEngineAPlayingStarted(track);
     } catch (firstErr) {
       // If a prefetched blob URL became stale on mobile, re-resolve fresh from IndexedDB once
       if (prefetched) {
@@ -669,10 +671,7 @@ class PlaybackRouterController {
           const freshSource = await this.resolveEngineASource(track);
           if (freshSource) {
             await this.engineA.loadAndPlay(freshSource, startPosSec);
-            this.consecutivePlayErrors = 0;
-            usePlayerStore.getState().setStatus('playing');
-            updateMediaSessionPlaybackState('playing');
-            void this.maybeFillSameVibeQueue(track);
+            this.onEngineAPlayingStarted(track);
             return;
           }
         } catch {
@@ -683,6 +682,15 @@ class PlaybackRouterController {
       const reason = firstErr instanceof Error && firstErr.message ? ` (${firstErr.message})` : '';
       this.handleTrackLoadFailure(track, `Unable to play "${track.title}"${reason}`);
     }
+  }
+
+  private onEngineAPlayingStarted(track: Track): void {
+    this.consecutivePlayErrors = 0;
+    usePlayerStore.getState().setStatus('playing');
+    updateMediaSessionMetadata(track, track.artworkUrl ?? null);
+    updateMediaSessionPlaybackState('playing');
+    void this.maybeFillSameVibeQueue(track);
+    void this.prefetchNextTrackSource();
   }
 
   private handleTrackLoadFailure(track: Track, fallbackMessage: string): void {

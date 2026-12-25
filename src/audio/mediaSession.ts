@@ -58,7 +58,7 @@ export function updateMediaSessionMetadata(track: Track | null, artworkSrc?: str
   }
 
   const artwork: MediaImage[] = artworkSrc
-    ? [{ src: artworkSrc, sizes: '512x512', type: 'image/webp' }]
+    ? [{ src: artworkSrc, sizes: '512x512' }]
     : [{ src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' }];
 
   try {

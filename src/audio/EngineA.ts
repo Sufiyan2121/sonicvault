@@ -42,6 +42,9 @@ export class EngineA {
   private pendingSeekAbort = new WeakMap<HTMLAudioElement, AbortController>();
   private userPaused = false;
   private isTransitioning = false;
+  private playbackStartedAtMs = 0;
+  private startupRecoveryAttempts = 0;
+  private startupRecoveryTimer: number | null = null;
   private recoveryAttempts = 0;
   private stallRecoveryTimer: number | null = null;
 
@@ -103,8 +106,7 @@ export class EngineA {
         !el.ended &&
         Boolean(el.getAttribute('src'))
       ) {
-        logPlaybackEvent('engineA.unexpectedPause', `deck=${deckIndex} t=${el.currentTime.toFixed(1)}`);
-        this.callbacks.onExternalPause?.();
+        this.handleUnexpectedPause(el, `deck=${deckIndex}`);
       }
     });
 
@@ -184,8 +186,7 @@ export class EngineA {
         !el.ended &&
         Boolean(el.getAttribute('src'))
       ) {
-        logPlaybackEvent('engineA.unexpectedPause', `fallback t=${el.currentTime.toFixed(1)}`);
-        this.callbacks.onExternalPause?.();
+        this.handleUnexpectedPause(el, 'fallback');
       }
     });
 
@@ -220,6 +221,49 @@ export class EngineA {
     });
 
     return el;
+  }
+
+  private clearStartupRecovery(): void {
+    if (this.startupRecoveryTimer !== null) {
+      window.clearTimeout(this.startupRecoveryTimer);
+      this.startupRecoveryTimer = null;
+    }
+  }
+
+  private handleUnexpectedPause(el: HTMLAudioElement, label: string): void {
+    const withinStartupWindow =
+      el.currentTime < 1.5 && Date.now() - this.playbackStartedAtMs < 4500;
+    const vis = typeof document !== 'undefined' ? document.visibilityState : '?';
+
+    if (withinStartupWindow && this.startupRecoveryAttempts < 2) {
+      this.startupRecoveryAttempts += 1;
+      logPlaybackEvent(
+        'engineA.startupPauseRecover',
+        `${label} attempt=${this.startupRecoveryAttempts} t=${el.currentTime.toFixed(1)} rs=${el.readyState} vis=${vis}`
+      );
+      this.clearStartupRecovery();
+      this.startupRecoveryTimer = window.setTimeout(() => {
+        this.startupRecoveryTimer = null;
+        if (this.userPaused || el.ended || !el.paused || !el.getAttribute('src')) return;
+        void el.play().catch((err) => {
+          const msg = err instanceof Error ? `${err.name}: ${err.message}` : 'Startup resume failed';
+          logPlaybackEvent('engineA.startupRecoverFailed', `${label} ${msg}`);
+          this.callbacks.onExternalPause?.();
+        });
+      }, 200);
+      return;
+    }
+
+    logPlaybackEvent(
+      'engineA.unexpectedPause',
+      `${label} t=${el.currentTime.toFixed(1)} rs=${el.readyState} vis=${vis}`
+    );
+    this.callbacks.onExternalPause?.();
+  }
+
+  private scheduleUrlRevoke(url: string | null, currentUrl: string): void {
+    if (!url || url === currentUrl) return;
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   private clearStallRecovery(): void {
@@ -368,8 +412,11 @@ export class EngineA {
   async loadAndPlay(source: EngineATrackSource, startPosSec = 0): Promise<void> {
     this.cancelCrossfade();
     this.clearStallRecovery();
+    this.clearStartupRecovery();
     this.userPaused = false;
     this.isTransitioning = true;
+    this.playbackStartedAtMs = Date.now();
+    this.startupRecoveryAttempts = 0;
     this.recoveryAttempts = 0;
     this.currentSource = source;
 
@@ -415,11 +462,7 @@ export class EngineA {
       }
 
       this.scheduleInitialSeek(el, startPosSec);
-      el.load();
-
-      if (oldDeckUrl && oldDeckUrl !== source.url) {
-        URL.revokeObjectURL(oldDeckUrl);
-      }
+      this.scheduleUrlRevoke(oldDeckUrl, source.url);
 
       await this.dsp.resumeIfNeeded();
 
@@ -458,11 +501,7 @@ export class EngineA {
         this.preservesPitch;
     }
     this.scheduleInitialSeek(this.fallbackAudio, startPosSec);
-    this.fallbackAudio.load();
-
-    if (oldFallbackUrl && oldFallbackUrl !== source.url) {
-      URL.revokeObjectURL(oldFallbackUrl);
-    }
+    this.scheduleUrlRevoke(oldFallbackUrl, source.url);
 
     await this.playWithRetry(this.fallbackAudio);
   }
@@ -560,6 +599,7 @@ export class EngineA {
   async resume(): Promise<void> {
     this.userPaused = false;
     this.clearStallRecovery();
+    this.clearStartupRecovery();
     if (!this.usingFallback) {
       this.dsp.ensureInitialized();
       await this.dsp.resumeIfNeeded();
@@ -571,6 +611,7 @@ export class EngineA {
   pause(): void {
     this.userPaused = true;
     this.clearStallRecovery();
+    this.clearStartupRecovery();
     this.cancelCrossfade();
     if (this.usingFallback) {
       this.fallbackAudio.pause();
@@ -582,6 +623,7 @@ export class EngineA {
   stopAll(): void {
     this.userPaused = true;
     this.clearStallRecovery();
+    this.clearStartupRecovery();
     this.cancelCrossfade();
     this.currentSource = null;
     this.decks[0].pause();
