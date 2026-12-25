@@ -106,12 +106,15 @@ export class EngineA {
         this.activeDeck === deckIndex &&
         Boolean(el.getAttribute('src'))
       ) {
-        if (this.currentSource?.isRemoteStream && this.recoveryAttempts < 2) {
+        const errCode = el.error?.code;
+        if ((this.currentSource?.isRemoteStream || errCode === 2) && this.recoveryAttempts < 2) {
           this.scheduleStallRecovery(el, 400);
           return;
         }
         this.clearStallRecovery();
-        this.callbacks.onError('Unable to play audio stream or file');
+        this.callbacks.onError(
+          errCode ? `Audio playback error (code ${errCode})` : 'Unable to play audio stream or file'
+        );
       }
     });
 
@@ -163,12 +166,15 @@ export class EngineA {
 
     el.addEventListener('error', () => {
       if (this.usingFallback && Boolean(el.getAttribute('src'))) {
-        if (this.currentSource?.isRemoteStream && this.recoveryAttempts < 2) {
+        const errCode = el.error?.code;
+        if ((this.currentSource?.isRemoteStream || errCode === 2) && this.recoveryAttempts < 2) {
           this.scheduleStallRecovery(el, 400);
           return;
         }
         this.clearStallRecovery();
-        this.callbacks.onError('Unable to play audio stream or file');
+        this.callbacks.onError(
+          errCode ? `Audio playback error (code ${errCode})` : 'Unable to play audio stream or file'
+        );
       }
     });
 
@@ -235,9 +241,10 @@ export class EngineA {
       await el.play();
     } catch (err) {
       const name = err instanceof Error ? err.name : '';
-      if (name === 'AbortError' && !this.userPaused) {
+      if ((name === 'AbortError' || name === 'InvalidStateError') && !this.userPaused) {
         await new Promise<void>((r) => window.setTimeout(r, 200));
         if (!this.userPaused && el.getAttribute('src')) {
+          el.load();
           await el.play();
           return;
         }
@@ -346,15 +353,12 @@ export class EngineA {
     this.stopFallback();
 
     const el = this.decks[deckIdx];
-    this.revokeDeckUrl(deckIdx);
+    const oldDeckUrl = this.deckObjectUrls[deckIdx];
+    this.deckObjectUrls[deckIdx] = source.isBlobUrl ? source.url : null;
 
     const connected = this.dsp.connectAudioElement(el, deckIdx);
     this.dsp.setDeckGain(deckIdx, 1);
     this.dsp.setDeckGain(otherIdx, 0);
-
-    if (source.isBlobUrl) {
-      this.deckObjectUrls[deckIdx] = source.url;
-    }
 
     if (connected) {
       this.usingFallback = false;
@@ -366,6 +370,13 @@ export class EngineA {
       }
 
       this.scheduleInitialSeek(el, startPosSec);
+      el.load();
+
+      if (oldDeckUrl && oldDeckUrl !== source.url) {
+        URL.revokeObjectURL(oldDeckUrl);
+      }
+
+      await this.dsp.resumeIfNeeded();
 
       try {
         await this.playWithRetry(el);
@@ -382,15 +393,18 @@ export class EngineA {
       }
     }
 
+    if (oldDeckUrl && oldDeckUrl !== source.url) {
+      URL.revokeObjectURL(oldDeckUrl);
+    }
+
     await this.playViaFallback(source, startPosSec);
   }
 
   private async playViaFallback(source: EngineATrackSource, startPosSec: number): Promise<void> {
     this.usingFallback = true;
-    this.revokeFallbackUrl();
-    if (source.isBlobUrl) {
-      this.fallbackObjectUrl = source.url;
-    }
+    const oldFallbackUrl = this.fallbackObjectUrl;
+    this.fallbackObjectUrl = source.isBlobUrl ? source.url : null;
+
     this.fallbackAudio.src = source.url;
     this.fallbackAudio.volume = this.muted ? 0 : this.volume;
     this.fallbackAudio.playbackRate = this.playbackRate;
@@ -399,6 +413,12 @@ export class EngineA {
         this.preservesPitch;
     }
     this.scheduleInitialSeek(this.fallbackAudio, startPosSec);
+    this.fallbackAudio.load();
+
+    if (oldFallbackUrl && oldFallbackUrl !== source.url) {
+      URL.revokeObjectURL(oldFallbackUrl);
+    }
+
     await this.playWithRetry(this.fallbackAudio);
   }
 

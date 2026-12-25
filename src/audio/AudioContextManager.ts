@@ -179,9 +179,8 @@ export class AudioContextManager {
       if (!source) {
         source = ctx.createMediaElementSource(el);
         this.connectedElements.set(el, source);
+        source.connect(targetGain);
       }
-      source.disconnect();
-      source.connect(targetGain);
       return true;
     } catch {
       return false;

@@ -179,8 +179,14 @@ class PlaybackRouterController {
         }
       },
       onError: (msg) => {
-        useToastStore.getState().pushToast(msg, 'warning');
-        void this.nextTrack(false);
+        const curId = usePlayerStore.getState().currentTrackId;
+        const curTrack = curId ? useLibraryStore.getState().tracksById[curId] : undefined;
+        if (curTrack) {
+          this.handleTrackLoadFailure(curTrack, msg);
+        } else {
+          useToastStore.getState().pushToast(msg, 'warning');
+          void this.nextTrack(false);
+        }
       },
     });
 
@@ -332,6 +338,11 @@ class PlaybackRouterController {
         this.sessionCountedPlay = true;
         void this.recordTrackPlay(this.sessionTrackId);
       }
+    }
+
+    // Pre-resolve the upcoming track right before the current song finishes so blob handles never go stale
+    if (player.status === 'playing' && durationSec > 0 && durationSec - currentSec <= 20) {
+      void this.prefetchNextTrackSource();
     }
 
     // Update Media Session position & periodically save playback position
@@ -592,7 +603,6 @@ class PlaybackRouterController {
         this.consecutivePlayErrors = 0;
         usePlayerStore.getState().setStatus('playing');
         updateMediaSessionPlaybackState('playing');
-        void this.prefetchNextTrackSource();
         void this.maybeFillSameVibeQueue(track);
       } catch {
         this.handleTrackLoadFailure(track, 'Failed to load YouTube track');
@@ -638,11 +648,28 @@ class PlaybackRouterController {
       this.consecutivePlayErrors = 0;
       usePlayerStore.getState().setStatus('playing');
       updateMediaSessionPlaybackState('playing');
-      void this.prefetchNextTrackSource();
       void this.maybeFillSameVibeQueue(track);
-    } catch {
+    } catch (firstErr) {
+      // If a prefetched blob URL became stale on mobile, re-resolve fresh from IndexedDB once
+      if (prefetched) {
+        try {
+          if (source.isBlobUrl) URL.revokeObjectURL(source.url);
+          const freshSource = await this.resolveEngineASource(track);
+          if (freshSource) {
+            await this.engineA.loadAndPlay(freshSource, startPosSec);
+            this.consecutivePlayErrors = 0;
+            usePlayerStore.getState().setStatus('playing');
+            updateMediaSessionPlaybackState('playing');
+            void this.maybeFillSameVibeQueue(track);
+            return;
+          }
+        } catch {
+          // Fall through to failure handler
+        }
+      }
       this.dsp.setActivePlayback(false);
-      this.handleTrackLoadFailure(track, `Unable to play "${track.title}"`);
+      const reason = firstErr instanceof Error && firstErr.message ? ` (${firstErr.message})` : '';
+      this.handleTrackLoadFailure(track, `Unable to play "${track.title}"${reason}`);
     }
   }
 
