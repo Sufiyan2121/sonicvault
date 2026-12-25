@@ -1,4 +1,5 @@
 import { AudioContextManager, computeEqualPowerGains } from './AudioContextManager';
+import { logPlaybackEvent } from './playbackDiagnostics';
 
 export interface EngineATrackSource {
   trackId: string;
@@ -14,6 +15,7 @@ export interface EngineACallbacks {
   onCrossfadeRequestNext: () => EngineATrackSource | null;
   onCrossfadeCommitted: (nextTrackId: string) => void;
   onBuffering: (buffering: boolean) => void;
+  onExternalPause?: () => void;
   onError: (message: string) => void;
 }
 
@@ -39,6 +41,7 @@ export class EngineA {
   private currentSource: EngineATrackSource | null = null;
   private pendingSeekAbort = new WeakMap<HTMLAudioElement, AbortController>();
   private userPaused = false;
+  private isTransitioning = false;
   private recoveryAttempts = 0;
   private stallRecoveryTimer: number | null = null;
 
@@ -82,14 +85,32 @@ export class EngineA {
 
     el.addEventListener('playing', () => {
       if (!this.usingFallback && this.activeDeck === deckIndex) {
+        this.isTransitioning = false;
         this.clearStallRecovery();
         this.recoveryAttempts = 0;
         this.callbacks.onBuffering(false);
+        logPlaybackEvent('engineA.playing', `deck=${deckIndex} id=${this.currentSource?.trackId ?? '?'}`);
+      }
+    });
+
+    el.addEventListener('pause', () => {
+      if (
+        !this.usingFallback &&
+        this.activeDeck === deckIndex &&
+        !this.userPaused &&
+        !this.isTransitioning &&
+        !this.crossfading &&
+        !el.ended &&
+        Boolean(el.getAttribute('src'))
+      ) {
+        logPlaybackEvent('engineA.unexpectedPause', `deck=${deckIndex} t=${el.currentTime.toFixed(1)}`);
+        this.callbacks.onExternalPause?.();
       }
     });
 
     el.addEventListener('stalled', () => {
-      if (!this.usingFallback && this.activeDeck === deckIndex) {
+      if (!this.usingFallback && this.activeDeck === deckIndex && this.currentSource?.isRemoteStream) {
+        logPlaybackEvent('engineA.stalled', `deck=${deckIndex} rs=${el.readyState}`);
         this.scheduleStallRecovery(el);
       }
     });
@@ -97,6 +118,7 @@ export class EngineA {
     el.addEventListener('ended', () => {
       if (this.usingFallback || this.activeDeck !== deckIndex || this.crossfading) return;
       this.clearStallRecovery();
+      logPlaybackEvent('engineA.ended', `deck=${deckIndex} id=${this.currentSource?.trackId ?? '?'}`);
       this.callbacks.onEnded();
     });
 
@@ -107,6 +129,7 @@ export class EngineA {
         Boolean(el.getAttribute('src'))
       ) {
         const errCode = el.error?.code;
+        logPlaybackEvent('engineA.error', `deck=${deckIndex} code=${errCode ?? '?'} msg=${el.error?.message ?? ''}`);
         if ((this.currentSource?.isRemoteStream || errCode === 2) && this.recoveryAttempts < 2) {
           this.scheduleStallRecovery(el, 400);
           return;
@@ -145,14 +168,30 @@ export class EngineA {
 
     el.addEventListener('playing', () => {
       if (this.usingFallback) {
+        this.isTransitioning = false;
         this.clearStallRecovery();
         this.recoveryAttempts = 0;
         this.callbacks.onBuffering(false);
+        logPlaybackEvent('engineA.playing', `fallback id=${this.currentSource?.trackId ?? '?'}`);
+      }
+    });
+
+    el.addEventListener('pause', () => {
+      if (
+        this.usingFallback &&
+        !this.userPaused &&
+        !this.isTransitioning &&
+        !el.ended &&
+        Boolean(el.getAttribute('src'))
+      ) {
+        logPlaybackEvent('engineA.unexpectedPause', `fallback t=${el.currentTime.toFixed(1)}`);
+        this.callbacks.onExternalPause?.();
       }
     });
 
     el.addEventListener('stalled', () => {
-      if (this.usingFallback) {
+      if (this.usingFallback && this.currentSource?.isRemoteStream) {
+        logPlaybackEvent('engineA.stalled', `fallback rs=${el.readyState}`);
         this.scheduleStallRecovery(el);
       }
     });
@@ -160,6 +199,7 @@ export class EngineA {
     el.addEventListener('ended', () => {
       if (this.usingFallback) {
         this.clearStallRecovery();
+        logPlaybackEvent('engineA.ended', `fallback id=${this.currentSource?.trackId ?? '?'}`);
         this.callbacks.onEnded();
       }
     });
@@ -167,6 +207,7 @@ export class EngineA {
     el.addEventListener('error', () => {
       if (this.usingFallback && Boolean(el.getAttribute('src'))) {
         const errCode = el.error?.code;
+        logPlaybackEvent('engineA.error', `fallback code=${errCode ?? '?'} msg=${el.error?.message ?? ''}`);
         if ((this.currentSource?.isRemoteStream || errCode === 2) && this.recoveryAttempts < 2) {
           this.scheduleStallRecovery(el, 400);
           return;
@@ -195,14 +236,17 @@ export class EngineA {
     this.stallRecoveryTimer = window.setTimeout(() => {
       this.stallRecoveryTimer = null;
       if (this.userPaused || el.ended || !el.getAttribute('src')) return;
-      if (!el.paused && el.readyState >= 3) return;
+      if (!el.paused && el.readyState >= 2) return;
 
       this.recoveryAttempts += 1;
       const resumeSec = Number.isFinite(el.currentTime) ? el.currentTime : 0;
       this.callbacks.onBuffering(true);
       this.scheduleInitialSeek(el, resumeSec);
       el.load();
-      void el.play().catch(() => undefined);
+      void el.play().catch((err) => {
+        const msg = err instanceof Error ? `${err.name}: ${err.message}` : 'Stall recovery play failed';
+        logPlaybackEvent('engineA.recoveryFailed', msg);
+      });
     }, delayMs);
   }
 
@@ -325,6 +369,7 @@ export class EngineA {
     this.cancelCrossfade();
     this.clearStallRecovery();
     this.userPaused = false;
+    this.isTransitioning = true;
     this.recoveryAttempts = 0;
     this.currentSource = source;
 

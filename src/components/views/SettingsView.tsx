@@ -21,6 +21,12 @@ import {
   Upload,
   Youtube,
 } from 'lucide-react';
+import {
+  clearPlaybackDiagnostics,
+  getPlaybackDiagnostics,
+  subscribePlaybackDiagnostics,
+  type PlaybackDiagnosticEntry,
+} from '../../audio/playbackDiagnostics';
 import { formatBytes } from '../../db/storageQuota';
 import {
   exportSonicVaultBackup,
@@ -87,7 +93,17 @@ export const SettingsView: React.FC = () => {
   const [showSupabaseKey, setShowSupabaseKey] = useState(false);
   const [supabaseConfigOpen, setSupabaseConfigOpen] = useState(false);
   const [supabaseNote, setSupabaseNote] = useState<string | null>(null);
+  const [diagOpen, setDiagOpen] = useState(false);
+  const [diagEntries, setDiagEntries] = useState<PlaybackDiagnosticEntry[]>(() =>
+    getPlaybackDiagnostics()
+  );
   const backupFileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    return subscribePlaybackDiagnostics(() => {
+      setDiagEntries(getPlaybackDiagnostics());
+    });
+  }, []);
 
   useEffect(() => {
     setYtKeyDraft(settings.youtubeApiKey);
@@ -909,6 +925,70 @@ export const SettingsView: React.FC = () => {
 
         {backupNote && (
           <div className="text-xs text-[var(--accent)] font-medium leading-relaxed">{backupNote}</div>
+        )}
+      </section>
+
+      {/* Mobile Audio Playback Diagnostics */}
+      <section className="p-5 rounded-lg bg-[var(--bg-card)] space-y-3">
+        <button
+          type="button"
+          onClick={() => setDiagOpen((v) => !v)}
+          className="w-full flex items-center justify-between text-left"
+        >
+          <div>
+            <h2 className="text-sm font-bold text-white">Playback Diagnostics Log</h2>
+            <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+              Recent audio transitions &amp; errors ({diagEntries.length} events)
+            </p>
+          </div>
+          {diagOpen ? (
+            <ChevronUp className="w-4 h-4 text-[var(--text-secondary)]" />
+          ) : (
+            <ChevronDown className="w-4 h-4 text-[var(--text-secondary)]" />
+          )}
+        </button>
+
+        {diagOpen && (
+          <div className="space-y-2.5 pt-2 border-t border-white/10">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const text = diagEntries
+                    .map((e) => `[${e.at}] ${e.event}${e.detail ? ` — ${e.detail}` : ''}`)
+                    .join('\n');
+                  await navigator.clipboard.writeText(text || 'No events recorded yet');
+                  useToastStore.getState().pushToast('Diagnostics log copied', 'success');
+                }}
+                className="px-3.5 py-1.5 rounded-full bg-[var(--accent)] text-black text-xs font-bold"
+              >
+                Copy Log
+              </button>
+              <button
+                type="button"
+                onClick={() => clearPlaybackDiagnostics()}
+                className="px-3.5 py-1.5 rounded-full bg-[#242424] text-white text-xs font-semibold"
+              >
+                Clear
+              </button>
+            </div>
+            <div className="max-h-48 overflow-y-auto rounded-md bg-black/50 p-3 font-mono-tabular text-[11px] text-white/80 space-y-1">
+              {diagEntries.length === 0 ? (
+                <div className="text-[var(--text-secondary)]">No playback events logged yet.</div>
+              ) : (
+                diagEntries
+                  .slice()
+                  .reverse()
+                  .map((entry, idx) => (
+                    <div key={`${entry.at}:${idx}`} className="break-all">
+                      <span className="text-[var(--accent)]">[{entry.at}]</span>{' '}
+                      <span className="font-semibold text-white">{entry.event}</span>
+                      {entry.detail ? ` — ${entry.detail}` : ''}
+                    </div>
+                  ))
+              )}
+            </div>
+          </div>
         )}
       </section>
     </div>

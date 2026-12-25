@@ -12,6 +12,7 @@ import { fetchSameVibeRecommendations } from '../utils/smartShuffle';
 import { AudioContextManager } from './AudioContextManager';
 import { EngineA, type EngineATrackSource } from './EngineA';
 import { EngineB } from './EngineB';
+import { logPlaybackEvent } from './playbackDiagnostics';
 import {
   activatePlaybackAudioSession,
   registerMediaSessionHandlers,
@@ -177,6 +178,10 @@ class PlaybackRouterController {
         } else if (!buffering && status === 'buffering') {
           usePlayerStore.getState().setStatus('playing');
         }
+      },
+      onExternalPause: () => {
+        usePlayerStore.getState().setStatus('paused');
+        updateMediaSessionPlaybackState('paused');
       },
       onError: (msg) => {
         const curId = usePlayerStore.getState().currentTrackId;
@@ -578,7 +583,14 @@ class PlaybackRouterController {
     this.init();
     activatePlaybackAudioSession();
     const track = useLibraryStore.getState().tracksById[trackId];
-    if (!track) return;
+    if (!track) {
+      logPlaybackEvent('router.missingTrack', trackId);
+      return;
+    }
+    logPlaybackEvent(
+      'router.playTrack',
+      `${track.title} (${track.sourceType}, offline=${String(track.isOfflineReady)})`
+    );
 
     void this.flushListeningSession();
     this.sessionTrackId = track.id;
@@ -674,10 +686,12 @@ class PlaybackRouterController {
   }
 
   private handleTrackLoadFailure(track: Track, fallbackMessage: string): void {
+    logPlaybackEvent('router.loadFailure', `${track.id}: ${fallbackMessage}`);
     const player = usePlayerStore.getState();
     const hasMore =
       player.priorityQueueIds.length > 0 ||
-      player.currentIndex < player.activeQueueIds.length - 1;
+      player.currentIndex < player.activeQueueIds.length - 1 ||
+      (player.repeatMode === 'all' && player.activeQueueIds.length > 1);
 
     if (hasMore && this.consecutivePlayErrors < 3) {
       this.consecutivePlayErrors += 1;
