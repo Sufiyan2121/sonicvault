@@ -15,6 +15,14 @@ function fisherYatesShuffle(ids: string[], pinnedFirstId?: string | null): strin
   return pinnedFirstId && ids.includes(pinnedFirstId) ? [pinnedFirstId, ...pool] : pool;
 }
 
+export function pickRandomTrackId(ids: string[], excludeId?: string | null): string | null {
+  if (ids.length === 0) return null;
+  if (ids.length === 1) return ids[0];
+  const candidates = excludeId ? ids.filter((id) => id !== excludeId) : ids;
+  const pool = candidates.length > 0 ? candidates : ids;
+  return pool[Math.floor(Math.random() * pool.length)] ?? ids[0];
+}
+
 interface PlayerState {
   status: PlaybackStatus;
   originalQueueIds: string[];
@@ -33,6 +41,7 @@ interface PlayerState {
   persistSession: () => Promise<void>;
   setStatus: (status: PlaybackStatus) => void;
   setQueueAndSelect: (queueIds: string[], startTrackId: string) => void;
+  startShuffledQueue: (queueIds: string[], mode?: 'standard' | 'smart') => string | null;
   playNextInQueue: (trackId: string) => void;
   addToQueue: (trackId: string) => void;
   removeFromPriorityQueue: (index: number) => void;
@@ -115,6 +124,25 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       abLoop: { pointASec: null, pointBSec: null, active: false },
     });
     void get().persistSession();
+  },
+
+  startShuffledQueue: (queueIds, mode = 'standard') => {
+    const currentId = get().currentTrackId;
+    const startId = pickRandomTrackId(queueIds, currentId);
+    if (!startId) return null;
+    const original = [...queueIds];
+    const active = fisherYatesShuffle(original, startId);
+    set({
+      shuffleMode: mode,
+      originalQueueIds: original,
+      activeQueueIds: active,
+      smartRecommendedIds: [],
+      currentIndex: 0,
+      currentTrackId: startId,
+      abLoop: { pointASec: null, pointBSec: null, active: false },
+    });
+    void get().persistSession();
+    return startId;
   },
 
   playNextInQueue: (trackId) => {

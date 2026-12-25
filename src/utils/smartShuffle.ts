@@ -240,9 +240,12 @@ export async function fetchSmartShuffleRecommendations(
     }
   }
 
-  const fresh = candidates
-    .filter((t) => !excludeIds.has(t.id))
-    .slice(0, maxCount);
+  const pool = candidates.filter((t) => !excludeIds.has(t.id));
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const fresh = pool.slice(0, maxCount);
 
   if (fresh.length > 0) {
     await useLibraryStore.getState().upsertTracks(fresh);

@@ -4,6 +4,7 @@ import { computeNextTrackStep, computePreviousTrackStep } from '../audio/Playbac
 import { db } from '../db/database';
 import { hydrateApp, resetHydrateForTests } from '../db/hydrateApp';
 import { useAudioFxStore } from '../stores/useAudioFxStore';
+import { pickRandomTrackId, usePlayerStore } from '../stores/usePlayerStore';
 
 describe('Phase 4: Web Audio DSP Math, Queue Stepper & Audio FX Store', () => {
   beforeEach(async () => {
@@ -138,5 +139,28 @@ describe('Phase 4: Web Audio DSP Math, Queue Stepper & Audio FX Store', () => {
     expect(useAudioFxStore.getState().sleepTimer.active).toBe(true);
     useAudioFxStore.getState().cancelSleepTimer();
     expect(useAudioFxStore.getState().sleepTimer.active).toBe(false);
+  });
+
+  it('startShuffledQueue picks a random track (avoiding current) and reshuffles on repeated clicks', () => {
+    const queue = ['t1', 't2', 't3', 't4', 't5'];
+
+    // Verify pickRandomTrackId avoids the active track when multiple options exist
+    for (let i = 0; i < 15; i += 1) {
+      const picked = pickRandomTrackId(queue, 't1');
+      expect(picked).not.toBe('t1');
+      expect(queue).toContain(picked);
+    }
+
+    const firstStart = usePlayerStore.getState().startShuffledQueue(queue, 'smart');
+    expect(queue).toContain(firstStart);
+    expect(usePlayerStore.getState().shuffleMode).toBe('smart');
+    expect(usePlayerStore.getState().currentTrackId).toBe(firstStart);
+    expect(usePlayerStore.getState().activeQueueIds[0]).toBe(firstStart);
+    expect(new Set(usePlayerStore.getState().activeQueueIds)).toEqual(new Set(queue));
+
+    const secondStart = usePlayerStore.getState().startShuffledQueue(queue, 'smart');
+    expect(secondStart).not.toBe(firstStart);
+    expect(usePlayerStore.getState().currentTrackId).toBe(secondStart);
+    expect(usePlayerStore.getState().activeQueueIds[0]).toBe(secondStart);
   });
 });

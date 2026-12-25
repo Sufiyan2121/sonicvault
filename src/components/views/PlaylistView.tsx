@@ -160,7 +160,6 @@ export const PlaylistView: React.FC = () => {
 
   const currentTrackId = usePlayerStore((s) => s.currentTrackId);
   const shuffleMode = usePlayerStore((s) => s.shuffleMode);
-  const toggleShuffle = usePlayerStore((s) => s.toggleShuffle);
   const applySmartRecommendations = usePlayerStore((s) => s.applySmartRecommendations);
 
   const [filterText, setFilterText] = useState('');
@@ -223,14 +222,21 @@ export const PlaylistView: React.FC = () => {
   };
 
   const handleSmartShuffle = async () => {
-    if (rawTracks.length === 0) return;
+    const sourceTracks = displayedTracks.length > 0 ? displayedTracks : rawTracks;
+    if (sourceTracks.length === 0) return;
     setSmartBusy(true);
     try {
-      await playbackRouter.playTracksList(rawTracks, rawTracks[0].id);
-      if (usePlayerStore.getState().shuffleMode === 'off') {
-        toggleShuffle(true);
+      await playbackRouter.playShuffledList(sourceTracks, true);
+
+      // Offline Vault stays 100% offline & randomized over downloaded tracks
+      if (current.id === 'pl:vault') {
+        useToastStore
+          .getState()
+          .pushToast(`Shuffled ${sourceTracks.length} offline tracks`, 'success');
+        return;
       }
-      const recs = await fetchSmartShuffleRecommendations(rawTracks, new Set(trackIds), 5);
+
+      const recs = await fetchSmartShuffleRecommendations(sourceTracks, new Set(trackIds), 5);
       if (recs.length > 0) {
         applySmartRecommendations(recs.map((r) => r.id));
         useToastStore

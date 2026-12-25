@@ -785,6 +785,20 @@ class PlaybackRouterController {
     );
   }
 
+  async playShuffledList(tracks: Track[], smart = false): Promise<void> {
+    if (tracks.length === 0) return;
+    await useLibraryStore.getState().upsertTracks(tracks);
+    const startId = usePlayerStore
+      .getState()
+      .startShuffledQueue(
+        tracks.map((t) => t.id),
+        smart ? 'smart' : 'standard'
+      );
+    if (startId) {
+      await this.playTrackById(startId, 0);
+    }
+  }
+
   async togglePlayPause(): Promise<void> {
     const player = usePlayerStore.getState();
     if (player.status === 'playing' || player.status === 'buffering') {

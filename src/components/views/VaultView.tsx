@@ -44,7 +44,7 @@ export const VaultView: React.FC = () => {
   const createPlaylist = useLibraryStore((s) => s.createPlaylist);
   const addTrackToPlaylist = useLibraryStore((s) => s.addTrackToPlaylist);
 
-  const toggleShuffle = usePlayerStore((s) => s.toggleShuffle);
+  const shuffleMode = usePlayerStore((s) => s.shuffleMode);
   const quota = useSettingsStore((s) => s.quota);
   const enablePersistentStorage = useSettingsStore((s) => s.enablePersistentStorage);
 
@@ -131,6 +131,11 @@ export const VaultView: React.FC = () => {
     );
   };
 
+  const handleShuffleVault = () => {
+    if (offlineTracks.length === 0) return;
+    void playbackRouter.playShuffledList(offlineTracks, false);
+  };
+
   return (
     <div className="-m-4 sm:-m-6">
       {/* Spotify-Style Emerald Vault Hero Banner */}
@@ -199,9 +204,14 @@ export const VaultView: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => toggleShuffle()}
+              onClick={handleShuffleVault}
+              disabled={offlineTracks.length === 0}
               aria-label="Shuffle Vault"
-              className="p-2 text-[var(--text-secondary)] hover:text-white transition-colors"
+              className={`p-2 transition-colors disabled:opacity-40 ${
+                shuffleMode !== 'off'
+                  ? 'text-[var(--accent)]'
+                  : 'text-[var(--text-secondary)] hover:text-white'
+              }`}
             >
               <Shuffle className="w-5 h-5 sm:w-6 sm:h-6" />
             </button>
